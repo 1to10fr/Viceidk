@@ -111,6 +111,10 @@ class RecordingConfig:
     backend: str = "auto"
     # Include desktop audio in clips.
     capture_audio: bool = True
+    # Record only the game's own sound, so calls and music never reach a
+    # clip. Names are the audio app names (see `pactl list sink-inputs`).
+    game_audio_only: bool = True
+    game_audio_apps: list[str] = field(default_factory=lambda: ["Sober", "Roblox"])
     # Loudness applied to new clips when they are saved: 1.0 = unchanged,
     # 0.5 = half, up to 2.0. With separate audio_tracks, desktop_volume is
     # ignored and microphone_volume applies to the microphone's own track.
