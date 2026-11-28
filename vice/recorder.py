@@ -2721,6 +2721,8 @@ class GSRRecorder(Recorder):
         # the recording.
         if not cpu_encoder:
             cmd += _gsr_codec_args(rc, extra, avoid_codec)
+        if not cpu_encoder and not _gsr_has_any_flag(extra, "-q"):
+            cmd += ["-q", "very_high"]
 
         if not _gsr_has_any_flag(extra, "-a"):
             cmd += _gsr_audio_args(rc)
