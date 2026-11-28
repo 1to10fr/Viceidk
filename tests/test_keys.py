@@ -588,8 +588,10 @@ class CustomViewTests(unittest.TestCase):
     def test_a_custom_view_packs_the_picked_keys_to_the_left(self) -> None:
         spec = keys.view_spec("custom", ["Q", "w", "SHIFT", "SPACE", "LMB", "NOPE", "Q"])
         self.assertEqual(spec, "custom:Q,W,SHIFT,SPACE")
-        rows = [[k for k, *_ in row] for row in keys.layout_rows("qwerty", spec)]
-        self.assertEqual(rows, [["Q", "W"], ["SHIFT"], ["SPACE"]])
+        # The picked keys stay where they are on a real keyboard, so the panel
+        # looks like one: a row with nothing picked is kept as a blank row.
+        rows = [[k for k, *_ in row if k] for row in keys.layout_rows("qwerty", spec)]
+        self.assertEqual(rows, [["Q", "W"], [], ["SHIFT", "SHIFT"], ["SPACE"]])
 
     def test_a_custom_view_with_no_keys_is_the_compact_one(self) -> None:
         self.assertEqual(keys.view_spec("custom", []), "compact")

@@ -41,8 +41,9 @@ def _symbols(*pairs: tuple[str, str]) -> list[tuple[Optional[str], str, float]]:
     return [(key, label, 1) for key, label in pairs]
 
 
-# The whole keyboard, for the custom view to pick from. Rows are 15 units wide
-# with the arrow keys beside them. Left and right modifiers are one key.
+# The whole keyboard, for the custom view to pick from. The main block is 15
+# units wide, as on a real keyboard, with the arrow keys beside it. Left and
+# right modifiers share an id, so both light up together.
 FULL_LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
     [("ESC", "Esc", 1), (None, "", 1), *_symbols(*((f"F{n}", f"F{n}") for n in range(1, 5))),
      (None, "", 0.5), *_symbols(*((f"F{n}", f"F{n}") for n in range(5, 9))),
@@ -51,12 +52,13 @@ FULL_LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
      ("BACKSPACE", "Back", 2)],
     [("TAB", "Tab", 1.5), *_letters("QWERTYUIOP"), *_symbols(("LBRACE", "["), ("RBRACE", "]")),
      ("BACKSLASH", "\\", 1.5)],
-    [("CAPS", "Caps", 1.5), *_letters("ASDFGHJKL"), *_symbols(("SEMICOLON", ";"), ("APOSTROPHE", "'")),
-     ("ENTER", "Enter", 2.5)],
-    [("SHIFT", "Shift", 2.5), *_letters("ZXCVBNM"), *_symbols(("COMMA", ","), ("DOT", "."), ("SLASH", "/")),
-     (None, "", 4), ("UP", "↑", 1)],
-    [("CTRL", "Ctrl", 1.5), ("SUPER", "Win", 1.5), ("ALT", "Alt", 1.5), ("SPACE", "", 6.5),
-     (None, "", 4.5), ("LEFT", "←", 1), ("DOWN", "↓", 1), ("RIGHT", "→", 1)],
+    [("CAPS", "Caps", 1.75), *_letters("ASDFGHJKL"), *_symbols(("SEMICOLON", ";"), ("APOSTROPHE", "'")),
+     ("ENTER", "Enter", 2.25)],
+    [("SHIFT", "Shift", 2.25), *_letters("ZXCVBNM"), *_symbols(("COMMA", ","), ("DOT", "."), ("SLASH", "/")),
+     ("SHIFT", "Shift", 2.75), (None, "", 1.5), ("UP", "\u2191", 1)],
+    [("CTRL", "Ctrl", 1.25), ("SUPER", "Win", 1.25), ("ALT", "Alt", 1.25), ("SPACE", "", 7.5),
+     ("ALT", "Alt", 1.25), ("SUPER", "Win", 1.25), ("CTRL", "Ctrl", 1.25),
+     (None, "", 0.5), ("LEFT", "\u2190", 1), ("DOWN", "\u2193", 1), ("RIGHT", "\u2192", 1)],
 ]
 
 # evdev names onto layout ids. Left and right modifiers are one key on screen.
@@ -138,6 +140,42 @@ COMPACT_LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
 ]
 
 
+def _crop(rows: list) -> list:
+    """Rows with the empty space around the keys taken off: trailing gaps,
+    empty rows at the top and bottom, and the room all rows leave on the left."""
+    rows = [[i for i in row] for row in rows]
+    for row in rows:
+        while row and row[-1][0] is None:
+            row.pop()
+    while rows and not rows[0]:
+        rows.pop(0)
+    while rows and not rows[-1]:
+        rows.pop()
+
+    def lead(row: list) -> float:
+        total = 0.0
+        for key, _, span in row:
+            if key is not None:
+                return total
+            total += span
+        return total
+
+    left = min((lead(r) for r in rows if r), default=0.0)
+    out = []
+    for row in rows:
+        row, cut = list(row), left
+        while cut > 0 and row and row[0][0] is None:
+            key, label, span = row[0]
+            if span <= cut + 1e-9:
+                cut -= span
+                row.pop(0)
+            else:
+                row[0] = (key, label, span - cut)
+                cut = 0
+        out.append(row)
+    return out
+
+
 def normalize_key_view(name: object) -> str:
     """*name* when it is a known view, the default otherwise. A custom view
     travels as "custom:Q,W,SHIFT", the keys it shows after the colon."""
@@ -188,10 +226,10 @@ def layout_rows(name: object = DEFAULT_KEY_LAYOUT,
     labels = _LAYOUT_LABELS.get(normalize_key_layout(name), {})
     view = normalize_key_view(view)
     if view.startswith("custom:"):
-        # The picked keys of the full keyboard, packed to the left.
+        # The keyboard as it is, with only the picked keys drawn, cropped to them.
         wanted = set(view[7:].split(","))
-        rows = [[item for item in row if item[0] in wanted] for row in FULL_LAYOUT]
-        rows = [row for row in rows if row]
+        rows = _crop([[item if item[0] in wanted else (None, "", item[2]) for item in row]
+                      for row in FULL_LAYOUT])
     else:
         rows = COMPACT_LAYOUT if view == "compact" else LAYOUT
     return [[(key, labels.get(key, label) if key is not None else label, span)

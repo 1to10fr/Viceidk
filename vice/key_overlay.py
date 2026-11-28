@@ -85,26 +85,38 @@ def mouse_shown(hidden: Collection[str] = ()) -> bool:
     return any(key not in hidden for key in MOUSE_KEYS)
 
 
+def _span_w(span: float, unit: float, gap: float) -> float:
+    return span * unit + (span - 1) * gap if span >= 1 else span * unit
+
+
 def _grid_size(scale: float, view: str) -> tuple[float, float]:
     """Width and height of the keys alone, without padding."""
     unit, gap = UNIT * scale, GAP * scale
     if view.startswith("custom:"):
         rows = layout_rows(DEFAULT_KEY_LAYOUT, view)
-        widest = max((sum(s * unit + (s - 1) * gap for _, _, s in row) + (len(row) - 1) * gap
-                      for row in rows), default=unit)
-        return widest, len(rows) * unit + (len(rows) - 1) * gap
-    if view == "compact":
-        width, rows = 3 * unit + 2 * gap, len(COMPACT_LAYOUT)
+    elif view == "compact":
+        rows = COMPACT_LAYOUT
     else:
-        width, rows = 5.5 * unit + 4 * gap, len(LAYOUT)
-    return width, rows * unit + (rows - 1) * gap
+        return 5.5 * unit + 4 * gap, len(LAYOUT) * unit + (len(LAYOUT) - 1) * gap
+    widest = max((sum(_span_w(s, unit, gap) for _, _, s in row) + (len(row) - 1) * gap
+                  for row in rows if row), default=unit)
+    return widest, len(rows) * unit + (len(rows) - 1) * gap
+
+
+def _mouse_dims(scale: float, view: str) -> tuple[float, float]:
+    """Width and height of the mouse: about 2 keys wide and 1.5 times as tall,
+    smaller when the keys beside it are few."""
+    unit = UNIT * scale
+    _, grid_h = _grid_size(scale, view)
+    width = min(MOUSE_W * unit, grid_h / 1.5)
+    return width, min(width * 1.5, grid_h)
 
 
 def panel_size(scale: float, view: str = "full", style: str = "filled",
                mouse: bool = False) -> tuple[int, int]:
     unit, pad = UNIT * scale, PAD * scale
     grid_w, grid_h = _grid_size(scale, view)
-    width = grid_w + 2 * pad + ((MOUSE_GAP + MOUSE_W) * unit if mouse else 0)
+    width = grid_w + 2 * pad + (MOUSE_GAP * unit + _mouse_dims(scale, view)[0] if mouse else 0)
     height = grid_h + 2 * pad
     if style == "outline":
         width += SHEAR * height
@@ -112,29 +124,32 @@ def panel_size(scale: float, view: str = "full", style: str = "filled",
 
 
 def mouse_body(scale: float, view: str = "full") -> tuple[float, float, float, float]:
-    """(x, y, w, h) of the mouse's outline, to the right of the keys."""
+    """(x, y, w, h) of the mouse's outline, to the right of the keys and
+    centred up and down."""
     unit, pad = UNIT * scale, PAD * scale
     grid_w, grid_h = _grid_size(scale, view)
-    return pad + grid_w + MOUSE_GAP * unit, pad, MOUSE_W * unit, grid_h
+    w, h = _mouse_dims(scale, view)
+    return pad + grid_w + MOUSE_GAP * unit, pad + (grid_h - h) / 2, w, h
 
 
 def _mouse_parts(scale: float, view: str) -> dict:
     """Where the parts of the mouse go: the body, its two buttons, the wheel
     between them, and the line under the buttons."""
-    unit, gap = UNIT * scale, GAP * scale
+    gap = GAP * scale
     bx, by, bw, bh = mouse_body(scale, view)
+    top_r, bottom_r = bw * 0.46, bw * 0.4
     inset = gap * 1.2
-    channel = 0.3 * unit
+    channel = 0.08 * bw
     button_w = (bw - 2 * inset - channel) / 2
-    button_h = min(0.5 * bh, 1.5 * unit)
-    wheel_w = 0.16 * unit
+    button_h = bh * 0.4
+    wheel_w = 0.13 * bw
     return {
-        "body": (bx, by, bw, bh, bw * 0.4),
+        "body": (bx, by, bw, bh, (top_r, top_r, bottom_r, bottom_r)),
         "lmb": (bx + inset, by + inset, button_w, button_h),
         "rmb": (bx + bw - inset - button_w, by + inset, button_w, button_h),
-        "mmb": (bx + (bw - wheel_w) / 2, by + inset + 0.12 * unit, wheel_w, 0.6 * unit),
+        "mmb": (bx + (bw - wheel_w) / 2, by + inset + 0.06 * bh, wheel_w, 0.2 * bh),
         "split": (bx + inset, by + inset + button_h + gap, bx + bw - inset),
-        "corner": bw * 0.4 - inset,
+        "corner": top_r - inset,
     }
 
 
@@ -269,7 +284,7 @@ def draw(cr, scheme: dict, scale: float, pressed: dict[str, float], moving: bool
     parts = _mouse_parts(scale, view) if mouse else None
     if parts:
         bx, by, bw, bh, radius = parts["body"]
-        _rounded(cr, bx, by, bw, bh, radius)
+        _rounded_corners(cr, bx, by, bw, bh, radius)
         if outline:
             edge = _rgb(scheme.get("onSurface", "#e6e6e6"), 0.92)
             cr.set_line_width(OUTLINE * scale)
