@@ -20,7 +20,7 @@ else:
 
 import tomli_w
 
-from .keys import DEFAULT_KEY_LAYOUT, DEFAULT_KEY_VIEW, KEY_LAYOUTS, KEY_VIEWS, LAYOUT_KEYS
+from .keys import DEFAULT_KEY_LAYOUT, DEFAULT_KEY_VIEW, KEY_LAYOUTS, KEY_VIEWS, LAYOUT_KEYS, custom_key_ids
 from .runtime import actual_home_dir, resolve_path
 
 CONFIG_DIR = actual_home_dir() / ".config" / "vice"
@@ -336,6 +336,8 @@ class OverlayConfig:
     # bar) | full. Mouse buttons are shown with either; take them off in
     # keys_hidden (LMB, MMB, RMB).
     keys_view: str = DEFAULT_KEY_VIEW
+    # The keys the "custom" view shows, packed together. Ids as in keys_hidden.
+    keys_custom: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -528,6 +530,7 @@ def normalize_overlay(cfg: "Config") -> None:
     if ov.keys_style not in KEY_OVERLAY_STYLES:
         log.warning("overlay.keys_style=%r is unknown, using outline", ov.keys_style)
         ov.keys_style = "outline"
+    ov.keys_custom = custom_key_ids(ov.keys_custom if isinstance(ov.keys_custom, list) else [])
     if ov.keys_view not in KEY_VIEWS:
         log.warning("overlay.keys_view=%r is unknown, using %s", ov.keys_view, DEFAULT_KEY_VIEW)
         ov.keys_view = DEFAULT_KEY_VIEW

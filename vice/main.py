@@ -48,7 +48,7 @@ from .config import (
     save as save_config,
 )
 from .hotkey import HotkeyListener, can_access_hotkeys, list_available_keys
-from .keys import KeyRing, save_sidecar as save_key_sidecar
+from .keys import KeyRing, save_sidecar as save_key_sidecar, view_spec
 from .media import cleanup_temp_files, probe_media
 from .overlay_host import KeyOverlayHost
 from .platform_info import detect_platform
@@ -1450,7 +1450,8 @@ class ViceDaemon:
         place = {"position": ov.keys_position, "x": ov.keys_x, "y": ov.keys_y,
                  "scale": ov.keys_scale}
         await self.key_overlay.sync(ov.keys, place, self.cfg.sharing.embed_color, ov.keys_hidden,
-                                    ov.keys_layout, ov.keys_style, ov.keys_view)
+                                    ov.keys_layout, ov.keys_style,
+                                    view_spec(ov.keys_view, ov.keys_custom))
 
     async def _toggle_key_overlay(self) -> None:
         self.cfg.overlay.keys = not self.cfg.overlay.keys

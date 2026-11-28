@@ -31,10 +31,10 @@ import sys
 import time
 import traceback
 from importlib.resources import files as _pkg_files
-from typing import Collection
+from typing import Collection, Optional
 
-from .keys import (COMPACT_LAYOUT, DEFAULT_KEY_LAYOUT, DEFAULT_KEY_VIEW, KEY_VIEWS, LAYOUT,
-                   MOUSE_KEYS, layout_rows, normalize_key_layout)
+from .keys import (COMPACT_LAYOUT, DEFAULT_KEY_LAYOUT, DEFAULT_KEY_VIEW, LAYOUT, MOUSE_KEYS,
+                   layout_rows, normalize_key_layout, normalize_key_view)
 
 PRESETS = ("bottom-left", "bottom-right", "top-left", "top-right", "bottom-center")
 EDGE = 32
@@ -51,7 +51,7 @@ SHEAR = 0.22
 OUTLINE = 2.0
 # The mouse beside the keys: the gap before it and its width, in key units.
 MOUSE_GAP = 0.6
-MOUSE_W = 2.0
+MOUSE_W = 2.4
 STYLES = ("outline", "filled")
 
 
@@ -88,6 +88,11 @@ def mouse_shown(hidden: Collection[str] = ()) -> bool:
 def _grid_size(scale: float, view: str) -> tuple[float, float]:
     """Width and height of the keys alone, without padding."""
     unit, gap = UNIT * scale, GAP * scale
+    if view.startswith("custom:"):
+        rows = layout_rows(DEFAULT_KEY_LAYOUT, view)
+        widest = max((sum(s * unit + (s - 1) * gap for _, _, s in row) + (len(row) - 1) * gap
+                      for row in rows), default=unit)
+        return widest, len(rows) * unit + (len(rows) - 1) * gap
     if view == "compact":
         width, rows = 3 * unit + 2 * gap, len(COMPACT_LAYOUT)
     else:
@@ -113,6 +118,26 @@ def mouse_body(scale: float, view: str = "full") -> tuple[float, float, float, f
     return pad + grid_w + MOUSE_GAP * unit, pad, MOUSE_W * unit, grid_h
 
 
+def _mouse_parts(scale: float, view: str) -> dict:
+    """Where the parts of the mouse go: the body, its two buttons, the wheel
+    between them, and the line under the buttons."""
+    unit, gap = UNIT * scale, GAP * scale
+    bx, by, bw, bh = mouse_body(scale, view)
+    inset = gap * 1.2
+    channel = 0.3 * unit
+    button_w = (bw - 2 * inset - channel) / 2
+    button_h = min(0.5 * bh, 1.5 * unit)
+    wheel_w = 0.16 * unit
+    return {
+        "body": (bx, by, bw, bh, bw * 0.4),
+        "lmb": (bx + inset, by + inset, button_w, button_h),
+        "rmb": (bx + bw - inset - button_w, by + inset, button_w, button_h),
+        "mmb": (bx + (bw - wheel_w) / 2, by + inset + 0.12 * unit, wheel_w, 0.6 * unit),
+        "split": (bx + inset, by + inset + button_h + gap, bx + bw - inset),
+        "corner": bw * 0.4 - inset,
+    }
+
+
 def _rounded(cr, x: float, y: float, w: float, h: float, r: float) -> None:
     r = min(r, w / 2, h / 2)
     cr.new_sub_path()
@@ -120,6 +145,18 @@ def _rounded(cr, x: float, y: float, w: float, h: float, r: float) -> None:
     cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
     cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
     cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+def _rounded_corners(cr, x: float, y: float, w: float, h: float, radii: tuple) -> None:
+    """A rectangle with its own radius on each corner: top-left, top-right,
+    bottom-right, bottom-left."""
+    tl, tr, br, bl = (min(r, w / 2, h / 2) for r in radii)
+    cr.new_sub_path()
+    cr.arc(x + w - tr, y + tr, tr, -math.pi / 2, 0)
+    cr.arc(x + w - br, y + h - br, br, 0, math.pi / 2)
+    cr.arc(x + bl, y + h - bl, bl, math.pi / 2, math.pi)
+    cr.arc(x + tl, y + tl, tl, math.pi, 3 * math.pi / 2)
     cr.close_path()
 
 
@@ -143,23 +180,15 @@ def key_rects(scale: float, hidden: Collection[str] = (), layout: str = DEFAULT_
             x += w + gap
         y += unit + gap
     if mouse:
-        bx, by, bw, bh = mouse_body(scale, view)
-        inset = gap * 1.5
-        channel = 0.34 * unit
-        button_w = (bw - 2 * inset - channel) / 2
-        button_h = 0.52 * bh
-        if "LMB" not in hidden:
-            yield "LMB", "", bx + inset, by + inset, button_w, button_h
-        if "RMB" not in hidden:
-            yield "RMB", "", bx + bw - inset - button_w, by + inset, button_w, button_h
-        if "MMB" not in hidden:
-            wheel_w = 0.2 * unit
-            yield "MMB", "", bx + (bw - wheel_w) / 2, by + inset + 0.08 * unit, wheel_w, 0.62 * unit
+        parts = _mouse_parts(scale, view)
+        for key, part in (("LMB", "lmb"), ("RMB", "rmb"), ("MMB", "mmb")):
+            if key not in hidden:
+                yield (key, "", *parts[part])
 
 
 def _draw_cap(cr, scheme: dict, scale: float, label: str,
               x: float, y: float, w: float, h: float, t: float,
-              style: str = "filled") -> None:
+              style: str = "filled", radii: Optional[tuple] = None) -> None:
     """One key, *t* of the way into its press: rounder at rest, squarer and
     a little smaller when held, filled with the primary. In the outline style
     an idle key is see-through with a light edge instead of a tonal fill."""
@@ -178,7 +207,10 @@ def _draw_cap(cr, scheme: dict, scale: float, label: str,
     shrink = 0.06 * t
     kx, ky = x + w * shrink / 2, y + h * shrink / 2
     kw, kh = w * (1 - shrink), h * (1 - shrink)
-    _rounded(cr, kx, ky, kw, kh, min(w, h) * (0.32 - 0.16 * t))
+    if radii is None:
+        _rounded(cr, kx, ky, kw, kh, min(w, h) * (0.32 - 0.16 * t))
+    else:
+        _rounded_corners(cr, kx, ky, kw, kh, radii)
     cr.set_source_rgba(*_mix(idle_fill, held_fill, t))
     if outline:
         cr.fill_preserve()
@@ -234,18 +266,34 @@ def draw(cr, scheme: dict, scale: float, pressed: dict[str, float], moving: bool
             cr.stroke()
         else:
             cr.new_path()
-    if mouse:
-        bx, by, bw, bh = mouse_body(scale, view)
-        _rounded(cr, bx, by, bw, bh, bw * 0.46)
+    parts = _mouse_parts(scale, view) if mouse else None
+    if parts:
+        bx, by, bw, bh, radius = parts["body"]
+        _rounded(cr, bx, by, bw, bh, radius)
         if outline:
+            edge = _rgb(scheme.get("onSurface", "#e6e6e6"), 0.92)
             cr.set_line_width(OUTLINE * scale)
-            cr.set_source_rgba(*_rgb(scheme.get("onSurface", "#e6e6e6"), 0.92))
+            cr.set_source_rgba(*edge)
+            cr.stroke()
+            # The line under the buttons, where a mouse's palm rest starts.
+            lx, ly, lx2 = parts["split"]
+            cr.set_source_rgba(*_rgb(scheme.get("onSurface", "#e6e6e6"), 0.5))
+            cr.move_to(lx, ly)
+            cr.line_to(lx2, ly)
             cr.stroke()
         else:
             cr.set_source_rgba(*_rgb(scheme.get("surfaceHigh", "#272a33"), 0.9))
             cr.fill()
+    small = 5 * scale
     for key, label, x, y, w, h in key_rects(scale, hidden, layout, view, mouse):
-        _draw_cap(cr, scheme, scale, label, x, y, w, h, pressed.get(key, 0.0), style)
+        radii = None
+        if parts and key == "LMB":
+            radii = (parts["corner"], small, small, small)
+        elif parts and key == "RMB":
+            radii = (small, parts["corner"], small, small)
+        elif parts and key == "MMB":
+            radii = (w / 2,) * 4
+        _draw_cap(cr, scheme, scale, label, x, y, w, h, pressed.get(key, 0.0), style, radii)
 
 
 def render_burn_assets(out_dir, accent: str, scale: float, hidden: Collection[str] = (),
@@ -418,7 +466,7 @@ class Overlay:
         elif kind == "look":
             style, view = str(message.get("style", "")), str(message.get("view", ""))
             self.style = style if style in STYLES else "outline"
-            self.view = view if view in KEY_VIEWS else DEFAULT_KEY_VIEW
+            self.view = normalize_key_view(view)
             self._resize()
             self._place()
             self.area.queue_draw()

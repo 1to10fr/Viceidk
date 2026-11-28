@@ -26,7 +26,7 @@ export const MOUSE_KEYS = [
 export const MOUSE_IDS: string[] = MOUSE_KEYS.map(([id]) => id);
 
 /** How much of the keyboard the panel shows, the same as vice/keys.py. */
-export const KEY_VIEWS = ['compact', 'full'] as const;
+export const KEY_VIEWS = ['compact', 'full', 'custom'] as const;
 export type KeyViewName = (typeof KEY_VIEWS)[number];
 export const DEFAULT_KEY_VIEW: KeyViewName = 'compact';
 
@@ -37,6 +37,17 @@ export type KeyStyleName = (typeof KEY_STYLES)[number];
 export function normalizeKeyView(name: unknown): KeyViewName {
   const value = String(name ?? '').trim().toLowerCase();
   return (KEY_VIEWS as readonly string[]).includes(value) ? (value as KeyViewName) : DEFAULT_KEY_VIEW;
+}
+
+/** The keys of `keys` that are on the keyboard, once each. Mouse buttons are not. */
+export function customKeyIds(keys: unknown): string[] {
+  const valid = new Set(KEY_LAYOUT.flat().flatMap(([id]) => (id ? [id] : [])));
+  const out: string[] = [];
+  for (const key of Array.isArray(keys) ? keys : []) {
+    const id = String(key).trim().toUpperCase();
+    if (valid.has(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
 }
 
 export function normalizeKeyStyle(name: unknown): KeyStyleName {
@@ -67,9 +78,18 @@ export function normalizeKeyLayout(name: unknown): KeyLayoutName {
 }
 
 /** KEY_LAYOUT (or the compact one) with the labels of layout `name`. Same keys, same widths. */
-export function keyLayoutRows(name: unknown, view?: unknown): typeof KEY_LAYOUT {
+export function keyLayoutRows(name: unknown, view?: unknown, custom?: unknown): typeof KEY_LAYOUT {
   const labels = LAYOUT_LABELS[normalizeKeyLayout(name)];
-  const rows = view === undefined || normalizeKeyView(view) === 'full' ? KEY_LAYOUT : COMPACT_LAYOUT;
+  const which = view === undefined ? 'full' : normalizeKeyView(view);
+  const picked = which === 'custom' ? customKeyIds(custom) : [];
+  let rows = KEY_LAYOUT;
+  if (which === 'compact' || (which === 'custom' && picked.length === 0)) rows = COMPACT_LAYOUT;
+  else if (which === 'custom') {
+    // The picked keys of the full keyboard, packed to the left.
+    rows = KEY_LAYOUT.map(row => row.filter(([id]) => id !== null && picked.includes(id))).filter(
+      row => row.length > 0,
+    ) as typeof KEY_LAYOUT;
+  }
   return rows.map(row =>
     row.map(([id, label, span]): [string | null, string, number] => [
       id,

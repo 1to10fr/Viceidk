@@ -75,7 +75,7 @@ def normalize_key_layout(name: object) -> str:
 
 # How much of the keyboard the panel shows: the whole LAYOUT, or just the
 # movement keys and the space bar, packed together.
-KEY_VIEWS = ("compact", "full")
+KEY_VIEWS = ("compact", "full", "custom")
 DEFAULT_KEY_VIEW = "compact"
 
 COMPACT_LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
@@ -86,9 +86,37 @@ COMPACT_LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
 
 
 def normalize_key_view(name: object) -> str:
-    """*name* when it is a known view, the default otherwise."""
-    value = str(name or "").strip().lower()
-    return value if value in KEY_VIEWS else DEFAULT_KEY_VIEW
+    """*name* when it is a known view, the default otherwise. A custom view
+    travels as "custom:Q,W,SHIFT", the keys it shows after the colon."""
+    value = str(name or "").strip()
+    low = value.lower()
+    if low in ("compact", "full"):
+        return low
+    if low.startswith("custom:"):
+        ids = custom_key_ids(value[7:].split(","))
+        if ids:
+            return "custom:" + ",".join(ids)
+    return DEFAULT_KEY_VIEW
+
+
+def custom_key_ids(keys: object) -> list[str]:
+    """The keys of *keys* that are on the keyboard, once each, in order. Mouse
+    buttons are not part of a custom keyboard; they have their own switch."""
+    seen: list[str] = []
+    for key in keys or ():
+        key = str(key).strip().upper()
+        if key in LAYOUT_KEYS and key not in MOUSE_KEYS and key not in seen:
+            seen.append(key)
+    return seen
+
+
+def view_spec(view: object, custom: object = ()) -> str:
+    """The view to draw: "custom" plus its keys becomes "custom:...", with
+    no keys picked it is the compact view."""
+    if str(view or "").strip().lower() == "custom":
+        ids = custom_key_ids(custom)
+        return "custom:" + ",".join(ids) if ids else DEFAULT_KEY_VIEW
+    return normalize_key_view(view)
 
 
 def layout_rows(name: object = DEFAULT_KEY_LAYOUT,
@@ -96,7 +124,14 @@ def layout_rows(name: object = DEFAULT_KEY_LAYOUT,
     """LAYOUT (or the compact one, for view "compact") with the labels of
     layout *name*. Same keys, same widths."""
     labels = _LAYOUT_LABELS.get(normalize_key_layout(name), {})
-    rows = COMPACT_LAYOUT if normalize_key_view(view) == "compact" else LAYOUT
+    view = normalize_key_view(view)
+    if view.startswith("custom:"):
+        # The picked keys of the full keyboard, packed to the left.
+        wanted = set(view[7:].split(","))
+        rows = [[item for item in row if item[0] in wanted] for row in LAYOUT]
+        rows = [row for row in rows if row]
+    else:
+        rows = COMPACT_LAYOUT if view == "compact" else LAYOUT
     return [[(key, labels.get(key, label) if key is not None else label, span)
              for key, label, span in row] for row in rows]
 

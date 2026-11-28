@@ -47,7 +47,7 @@ export function KeyOverlay({
 
   return (
     <div className="key-overlay" data-view={view} ref={root} aria-label={t('viewer.keysAria')} role="img">
-      {keyLayoutRows(layout, view).map((row, r) => (
+      {keyLayoutRows(layout, view, state.config?.overlay?.keys_custom).map((row, r) => (
         <div className="key-overlay-row" key={r}>
           {row.map(([id, label, span], k) =>
             id === null || hidden.includes(id) ? (

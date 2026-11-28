@@ -9,6 +9,8 @@ export function KeyPicker({
   hidden,
   layout,
   view,
+  custom,
+  onCustomChange,
   onChange,
 }: {
   hidden: string[];
@@ -16,18 +18,27 @@ export function KeyPicker({
   layout?: string;
   /** How much of the keyboard the panel shows: compact or full. */
   view?: string;
+  /** In the custom view: the keys the panel shows, picked from the whole keyboard. */
+  custom?: string[];
+  onCustomChange?: (next: string[]) => void;
   onChange: (next: string[]) => void;
 }) {
-  const rows = keyLayoutRows(layout, view ?? 'full');
+  const isCustom = view === 'custom' && !!onCustomChange;
+  const picked = custom ?? [];
+  const rows = keyLayoutRows(layout, isCustom ? 'full' : (view ?? 'full'));
   const shown = [...rows.flat().flatMap(([id]) => (id ? [id] : [])), ...MOUSE_KEYS.map(([id]) => id)];
-  const lastOne = shown.filter(id => !hidden.includes(id)).length <= 1;
+  const lastOne = isCustom ? false : shown.filter(id => !hidden.includes(id)).length <= 1;
   return (
     <div className="key-picker" role="group" aria-label={t('settings.keyOverlayKeys')}>
       {rows.map((row, r) => (
         <div className="key-picker-row" key={r}>
           {row.map(([id, label, span], k) => {
             if (id === null) return <span key={k} style={{gridColumn: `span ${span * 2}`}} />;
-            const on = !hidden.includes(id);
+            const on = isCustom ? picked.includes(id) : !hidden.includes(id);
+            const toggle = () =>
+              isCustom
+                ? onCustomChange?.(on ? picked.filter(key => key !== id) : [...picked, id])
+                : onChange(on ? [...hidden, id] : hidden.filter(key => key !== id));
             return (
               <button
                 key={k}
@@ -36,8 +47,8 @@ export function KeyPicker({
                 style={{gridColumn: `span ${span * 2}`}}
                 aria-pressed={on}
                 aria-label={label || t('settings.keySpace')}
-                disabled={on && lastOne}
-                onClick={() => onChange(on ? [...hidden, id] : hidden.filter(key => key !== id))}>
+                disabled={on && (isCustom ? picked.length <= 1 : lastOne)}
+                onClick={toggle}>
                 {label}
               </button>
             );

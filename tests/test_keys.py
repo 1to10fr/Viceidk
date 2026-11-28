@@ -580,3 +580,36 @@ class MouseAndLookTests(unittest.TestCase):
         cfg.overlay.keys_style, cfg.overlay.keys_view = "neon", "huge"
         normalize_overlay(cfg)
         self.assertEqual((cfg.overlay.keys_style, cfg.overlay.keys_view), ("outline", "compact"))
+
+
+class CustomViewTests(unittest.TestCase):
+    def test_a_custom_view_packs_the_picked_keys_to_the_left(self) -> None:
+        spec = keys.view_spec("custom", ["Q", "w", "SHIFT", "SPACE", "LMB", "NOPE", "Q"])
+        self.assertEqual(spec, "custom:Q,W,SHIFT,SPACE")
+        rows = [[k for k, *_ in row] for row in keys.layout_rows("qwerty", spec)]
+        self.assertEqual(rows, [["Q", "W"], ["SHIFT"], ["SPACE"]])
+
+    def test_a_custom_view_with_no_keys_is_the_compact_one(self) -> None:
+        self.assertEqual(keys.view_spec("custom", []), "compact")
+        self.assertEqual(keys.view_spec("custom", ["LMB"]), "compact")
+        self.assertEqual(keys.normalize_key_view("custom"), "compact")
+        self.assertEqual(keys.view_spec("full", ["Q"]), "full")
+
+    def test_a_custom_panel_is_as_wide_as_its_widest_row(self) -> None:
+        from vice.key_overlay import key_rects, panel_size
+
+        spec = keys.view_spec("custom", ["Q", "W", "E", "A", "SPACE"])
+        width, height = panel_size(1.0, spec, "filled", False)
+        rects = list(key_rects(1.0, (), "qwerty", spec, False))
+        self.assertEqual({k for k, *_ in rects}, {"Q", "W", "E", "A", "SPACE"})
+        for _, _, x, y, w, h in rects:
+            self.assertLessEqual(x + w, width)
+            self.assertLessEqual(y + h, height)
+
+    def test_the_config_keeps_only_real_keys(self) -> None:
+        from vice.config import Config, normalize_overlay
+
+        cfg = Config()
+        cfg.overlay.keys_view, cfg.overlay.keys_custom = "custom", ["a", "X1", "LMB", "A"]
+        normalize_overlay(cfg)
+        self.assertEqual((cfg.overlay.keys_view, cfg.overlay.keys_custom), ("custom", ["A"]))

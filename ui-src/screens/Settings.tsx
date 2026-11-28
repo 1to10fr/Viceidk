@@ -1273,6 +1273,7 @@ export function Settings() {
               options={[
                 ['compact', t('settings.overlayViewCompact')],
                 ['full', t('settings.overlayViewFull')],
+                ['custom', t('settings.overlayViewCustom')],
               ]}
             />
           </Row>
@@ -1295,6 +1296,15 @@ export function Settings() {
               hidden={draft.keyOverlayHidden}
               layout={draft.keyOverlayLayout}
               view={draft.keyOverlayView}
+              custom={draft.keyOverlayCustom}
+              onCustomChange={keyOverlayCustom => {
+                update({keyOverlayCustom});
+                void persistNow(
+                  {overlay: {keys_custom: keyOverlayCustom}},
+                  () => undefined,
+                  t('settings.errSaveOverlay'),
+                );
+              }}
               onChange={keyOverlayHidden => {
                 update({keyOverlayHidden});
                 void persistNow({overlay: {keys_hidden: keyOverlayHidden}}, () => undefined, t('settings.errSaveOverlay'));
