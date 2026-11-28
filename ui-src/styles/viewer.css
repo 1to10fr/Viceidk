@@ -1200,6 +1200,15 @@ kbd {
   grid-template-columns: repeat(6, 1fr);
 }
 
+/* Custom view: as many columns as the widest row of picked keys needs. */
+.key-overlay[data-view='custom'] {
+  width: min(calc(var(--key-cols, 11) * 14px), 40%);
+}
+
+.key-overlay[data-view='custom'] .key-overlay-row {
+  grid-template-columns: repeat(var(--key-cols, 11), 1fr);
+}
+
 .key-overlay-mouse {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;

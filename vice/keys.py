@@ -1,8 +1,9 @@
 """Keyboard visualiser: which keys it shows, and the keys kept beside clips.
 
-Only the keys in LAYOUT are ever looked at. A chat message typed mid-game
-cannot be read back out of a clip's sidecar, because the letters it would
-need were never stored (#209).
+Only the keys on the panel are ever recorded (see effective_hidden). A chat
+message typed mid-game cannot be read back out of a clip's sidecar, because
+the letters it would need were never stored (#209). The custom view puts the
+whole keyboard to choose from, and records just the keys picked.
 """
 
 from __future__ import annotations
@@ -30,15 +31,67 @@ LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
     [("CTRL", "Ctrl", 1.5), ("SPACE", "", 4)],
 ]
 
+
+
+def _letters(chars: str) -> list[tuple[Optional[str], str, float]]:
+    return [(c, c, 1) for c in chars]
+
+
+def _symbols(*pairs: tuple[str, str]) -> list[tuple[Optional[str], str, float]]:
+    return [(key, label, 1) for key, label in pairs]
+
+
+# The whole keyboard, for the custom view to pick from. Rows are 15 units wide
+# with the arrow keys beside them. Left and right modifiers are one key.
+FULL_LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
+    [("ESC", "Esc", 1), (None, "", 1), *_symbols(*((f"F{n}", f"F{n}") for n in range(1, 5))),
+     (None, "", 0.5), *_symbols(*((f"F{n}", f"F{n}") for n in range(5, 9))),
+     (None, "", 0.5), *_symbols(*((f"F{n}", f"F{n}") for n in range(9, 13)))],
+    [*_symbols(("GRAVE", "`"), *((n, n) for n in "1234567890"), ("MINUS", "-"), ("EQUAL", "=")),
+     ("BACKSPACE", "Back", 2)],
+    [("TAB", "Tab", 1.5), *_letters("QWERTYUIOP"), *_symbols(("LBRACE", "["), ("RBRACE", "]")),
+     ("BACKSLASH", "\\", 1.5)],
+    [("CAPS", "Caps", 1.5), *_letters("ASDFGHJKL"), *_symbols(("SEMICOLON", ";"), ("APOSTROPHE", "'")),
+     ("ENTER", "Enter", 2.5)],
+    [("SHIFT", "Shift", 2.5), *_letters("ZXCVBNM"), *_symbols(("COMMA", ","), ("DOT", "."), ("SLASH", "/")),
+     (None, "", 4), ("UP", "↑", 1)],
+    [("CTRL", "Ctrl", 1.5), ("SUPER", "Win", 1.5), ("ALT", "Alt", 1.5), ("SPACE", "", 6.5),
+     (None, "", 4.5), ("LEFT", "←", 1), ("DOWN", "↓", 1), ("RIGHT", "→", 1)],
+]
+
 # evdev names onto layout ids. Left and right modifiers are one key on screen.
 EVDEV_TO_KEY: dict[str, str] = {
-    **{f"KEY_{n}": n for n in "12345"},
-    **{f"KEY_{c}": c for c in "QWERASDF"},
+    **{f"KEY_{n}": n for n in "1234567890"},
+    **{f"KEY_{c}": c for c in "QWERTYUIOPASDFGHJKLZXCVBNM"},
+    **{f"KEY_F{n}": f"F{n}" for n in range(1, 13)},
+    "KEY_ESC": "ESC",
+    "KEY_GRAVE": "GRAVE",
+    "KEY_MINUS": "MINUS",
+    "KEY_EQUAL": "EQUAL",
+    "KEY_BACKSPACE": "BACKSPACE",
     "KEY_TAB": "TAB",
+    "KEY_LEFTBRACE": "LBRACE",
+    "KEY_RIGHTBRACE": "RBRACE",
+    "KEY_BACKSLASH": "BACKSLASH",
+    "KEY_CAPSLOCK": "CAPS",
+    "KEY_SEMICOLON": "SEMICOLON",
+    "KEY_APOSTROPHE": "APOSTROPHE",
+    "KEY_ENTER": "ENTER",
+    "KEY_COMMA": "COMMA",
+    "KEY_DOT": "DOT",
+    "KEY_SLASH": "SLASH",
+    "KEY_UP": "UP",
+    "KEY_DOWN": "DOWN",
+    "KEY_LEFT": "LEFT",
+    "KEY_RIGHT": "RIGHT",
     "KEY_LEFTSHIFT": "SHIFT",
     "KEY_RIGHTSHIFT": "SHIFT",
     "KEY_LEFTCTRL": "CTRL",
     "KEY_RIGHTCTRL": "CTRL",
+    "KEY_LEFTALT": "ALT",
+    "KEY_RIGHTALT": "ALT",
+    "KEY_LEFTMETA": "SUPER",
+    "KEY_RIGHTMETA": "SUPER",
     "KEY_SPACE": "SPACE",
     # Mouse buttons, the left, middle (wheel click) and right ones. Movement
     # and the rest of a mouse's buttons are never looked at.
@@ -63,7 +116,7 @@ DEFAULT_KEY_LAYOUT = "qwerty"
 # A keys print A, Z and Q. The number row keeps 1 to 5, the names games and
 # players use for those keys.
 _LAYOUT_LABELS: dict[str, dict[str, str]] = {
-    "azerty": {"Q": "A", "W": "Z", "A": "Q"},
+    "azerty": {"Q": "A", "W": "Z", "A": "Q", "Z": "W"},
 }
 
 
@@ -110,6 +163,15 @@ def custom_key_ids(keys: object) -> list[str]:
     return seen
 
 
+def effective_hidden(view: object, hidden: Iterable[str] = ()) -> frozenset[str]:
+    """Every key that is not on the panel for *view*, with the keys the user
+    took off it. These are never recorded, so a chat typed mid-game cannot be
+    read from a clip. The mouse is always on the panel unless taken off."""
+    on_panel = {key for row in layout_rows(DEFAULT_KEY_LAYOUT, view) for key, _, _ in row if key}
+    on_panel |= set(MOUSE_KEYS)
+    return frozenset(LAYOUT_KEYS - (on_panel - set(hidden)))
+
+
 def view_spec(view: object, custom: object = ()) -> str:
     """The view to draw: "custom" plus its keys becomes "custom:...", with
     no keys picked it is the compact view."""
@@ -128,7 +190,7 @@ def layout_rows(name: object = DEFAULT_KEY_LAYOUT,
     if view.startswith("custom:"):
         # The picked keys of the full keyboard, packed to the left.
         wanted = set(view[7:].split(","))
-        rows = [[item for item in row if item[0] in wanted] for row in LAYOUT]
+        rows = [[item for item in row if item[0] in wanted] for row in FULL_LAYOUT]
         rows = [row for row in rows if row]
     else:
         rows = COMPACT_LAYOUT if view == "compact" else LAYOUT

@@ -1,5 +1,5 @@
 import {t} from '../../lib/i18n';
-import {MOUSE_KEYS, keyLayoutRows} from '../../lib/keyLayout';
+import {MOUSE_KEYS, keyLayoutRows, rowColumns} from '../../lib/keyLayout';
 
 /**
  * The overlay's panel, where a click takes a key off it or puts it back
@@ -25,13 +25,14 @@ export function KeyPicker({
 }) {
   const isCustom = view === 'custom' && !!onCustomChange;
   const picked = custom ?? [];
-  const rows = keyLayoutRows(layout, isCustom ? 'full' : (view ?? 'full'));
+  const rows = keyLayoutRows(layout, isCustom ? 'all' : (view ?? 'full'));
+  const columns = rowColumns(rows);
   const shown = [...rows.flat().flatMap(([id]) => (id ? [id] : [])), ...MOUSE_KEYS.map(([id]) => id)];
   const lastOne = isCustom ? false : shown.filter(id => !hidden.includes(id)).length <= 1;
   return (
-    <div className="key-picker" role="group" aria-label={t('settings.keyOverlayKeys')}>
+    <div className="key-picker" data-wide={isCustom || undefined} role="group" aria-label={t('settings.keyOverlayKeys')}>
       {rows.map((row, r) => (
-        <div className="key-picker-row" key={r}>
+        <div className="key-picker-row" key={r} style={{gridTemplateColumns: `repeat(${columns}, 1fr)`}}>
           {row.map(([id, label, span], k) => {
             if (id === null) return <span key={k} style={{gridColumn: `span ${span * 2}`}} />;
             const on = isCustom ? picked.includes(id) : !hidden.includes(id);

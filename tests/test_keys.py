@@ -29,7 +29,9 @@ class KeyRingTests(unittest.TestCase):
     def test_only_layout_keys_are_kept(self):
         """#209: typing in a chat box must not be recoverable from a clip."""
         ring = keys.KeyRing(60)
-        for name in ("KEY_H", "KEY_I", "KEY_ENTER", "KEY_P"):
+        # The daemon hides every key that is not on the panel (compact here).
+        ring.hide(keys.effective_hidden("compact"))
+        for name in ("KEY_H", "KEY_I", "KEY_ENTER", "KEY_P", "KEY_NUMLOCK", "KEY_F13"):
             self.assertIsNone(ring.record(name, True, at=1.0))
             self.assertIsNone(ring.record(name, False, at=1.1))
         self.assertEqual(ring.intervals(0, 10), [])
@@ -613,3 +615,27 @@ class CustomViewTests(unittest.TestCase):
         cfg.overlay.keys_view, cfg.overlay.keys_custom = "custom", ["a", "X1", "LMB", "A"]
         normalize_overlay(cfg)
         self.assertEqual((cfg.overlay.keys_view, cfg.overlay.keys_custom), ("custom", ["A"]))
+
+
+class FullKeyboardTests(unittest.TestCase):
+    def test_every_key_of_the_full_keyboard_can_be_recorded(self) -> None:
+        ids = {k for row in keys.FULL_LAYOUT for k, *_ in row if k}
+        self.assertEqual(ids | set(keys.MOUSE_KEYS), set(keys.LAYOUT_KEYS))
+
+    def test_only_the_picked_keys_are_recorded(self) -> None:
+        """A custom view records what was picked and nothing else, so a chat
+        typed mid-game is not in the clip (#209)."""
+        view = keys.view_spec("custom", ["W", "SHIFT", "ENTER"])
+        ring = keys.KeyRing(60)
+        ring.hide(keys.effective_hidden(view))
+        self.assertEqual(ring.record("KEY_W", True, at=1.0), ("W", True))
+        self.assertEqual(ring.record("KEY_ENTER", True, at=1.0), ("ENTER", True))
+        self.assertIsNone(ring.record("KEY_H", True, at=1.0))
+        self.assertIsNone(ring.record("KEY_I", True, at=1.0))
+        self.assertEqual(ring.record("BTN_LEFT", True, at=1.0), ("LMB", True))
+
+    def test_the_left_side_view_still_ignores_the_rest(self) -> None:
+        ring = keys.KeyRing(60)
+        ring.hide(keys.effective_hidden("full"))
+        self.assertEqual(ring.record("KEY_RIGHTSHIFT", True, at=1.0), ("SHIFT", True))
+        self.assertIsNone(ring.record("KEY_H", True, at=1.0))

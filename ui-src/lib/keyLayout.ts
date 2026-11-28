@@ -10,6 +10,38 @@ export const KEY_LAYOUT: Array<Array<[string | null, string, number]>> = [
   [['CTRL', 'Ctrl', 1.5], ['SPACE', '', 4]],
 ];
 
+const fnKeys = (from: number, to: number): Array<[string, string, number]> =>
+  Array.from({length: to - from + 1}, (_, i) => [`F${from + i}`, `F${from + i}`, 1]);
+const letters = (chars: string): Array<[string, string, number]> =>
+  chars.split('').map(c => [c, c, 1]);
+
+/** The whole keyboard, for the custom view to pick from. The same as vice/keys.py. */
+export const FULL_LAYOUT: typeof KEY_LAYOUT = [
+  [['ESC', 'Esc', 1], [null, '', 1], ...fnKeys(1, 4), [null, '', 0.5], ...fnKeys(5, 8), [null, '', 0.5], ...fnKeys(9, 12)],
+  [['GRAVE', '`', 1], ...letters('1234567890'), ['MINUS', '-', 1], ['EQUAL', '=', 1], ['BACKSPACE', 'Back', 2]],
+  [['TAB', 'Tab', 1.5], ...letters('QWERTYUIOP'), ['LBRACE', '[', 1], ['RBRACE', ']', 1], ['BACKSLASH', '\\', 1.5]],
+  [['CAPS', 'Caps', 1.5], ...letters('ASDFGHJKL'), ['SEMICOLON', ';', 1], ['APOSTROPHE', "'", 1], ['ENTER', 'Enter', 2.5]],
+  [
+    ['SHIFT', 'Shift', 2.5],
+    ...letters('ZXCVBNM'),
+    ['COMMA', ',', 1],
+    ['DOT', '.', 1],
+    ['SLASH', '/', 1],
+    [null, '', 4],
+    ['UP', '↑', 1],
+  ],
+  [
+    ['CTRL', 'Ctrl', 1.5],
+    ['SUPER', 'Win', 1.5],
+    ['ALT', 'Alt', 1.5],
+    ['SPACE', '', 6.5],
+    [null, '', 4.5],
+    ['LEFT', '←', 1],
+    ['DOWN', '↓', 1],
+    ['RIGHT', '→', 1],
+  ],
+];
+
 /** The compact view: the movement keys and the space bar, packed together. */
 export const COMPACT_LAYOUT: typeof KEY_LAYOUT = [
   [['Q', 'Q', 1], ['W', 'W', 1], ['E', 'E', 1]],
@@ -41,7 +73,7 @@ export function normalizeKeyView(name: unknown): KeyViewName {
 
 /** The keys of `keys` that are on the keyboard, once each. Mouse buttons are not. */
 export function customKeyIds(keys: unknown): string[] {
-  const valid = new Set(KEY_LAYOUT.flat().flatMap(([id]) => (id ? [id] : [])));
+  const valid = new Set(FULL_LAYOUT.flat().flatMap(([id]) => (id ? [id] : [])));
   const out: string[] = [];
   for (const key of Array.isArray(keys) ? keys : []) {
     const id = String(key).trim().toUpperCase();
@@ -68,7 +100,7 @@ export const DEFAULT_KEY_LAYOUT: KeyLayoutName = 'qwerty';
  */
 const LAYOUT_LABELS: Record<KeyLayoutName, Record<string, string>> = {
   qwerty: {},
-  azerty: {Q: 'A', W: 'Z', A: 'Q'},
+  azerty: {Q: 'A', W: 'Z', A: 'Q', Z: 'W'},
 };
 
 /** `name` when it is a known layout, the default otherwise. */
@@ -80,13 +112,14 @@ export function normalizeKeyLayout(name: unknown): KeyLayoutName {
 /** KEY_LAYOUT (or the compact one) with the labels of layout `name`. Same keys, same widths. */
 export function keyLayoutRows(name: unknown, view?: unknown, custom?: unknown): typeof KEY_LAYOUT {
   const labels = LAYOUT_LABELS[normalizeKeyLayout(name)];
-  const which = view === undefined ? 'full' : normalizeKeyView(view);
+  // 'all' is the whole keyboard, which the custom picker shows.
+  const which = view === 'all' ? 'all' : view === undefined ? 'full' : normalizeKeyView(view);
   const picked = which === 'custom' ? customKeyIds(custom) : [];
-  let rows = KEY_LAYOUT;
+  let rows = which === 'all' ? FULL_LAYOUT : KEY_LAYOUT;
   if (which === 'compact' || (which === 'custom' && picked.length === 0)) rows = COMPACT_LAYOUT;
   else if (which === 'custom') {
     // The picked keys of the full keyboard, packed to the left.
-    rows = KEY_LAYOUT.map(row => row.filter(([id]) => id !== null && picked.includes(id))).filter(
+    rows = FULL_LAYOUT.map(row => row.filter(([id]) => id !== null && picked.includes(id))).filter(
       row => row.length > 0,
     ) as typeof KEY_LAYOUT;
   }
@@ -109,4 +142,9 @@ export function keysAt(intervals: KeyInterval[], time: number): Set<string> {
     if (time < to) held.add(key);
   }
   return held;
+}
+
+/** Grid columns a set of rows needs: two per key unit, for the widest row. */
+export function rowColumns(rows: typeof KEY_LAYOUT): number {
+  return Math.max(1, ...rows.map(row => Math.round(row.reduce((sum, [, , span]) => sum + span, 0) * 2)));
 }

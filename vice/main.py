@@ -48,7 +48,7 @@ from .config import (
     save as save_config,
 )
 from .hotkey import HotkeyListener, can_access_hotkeys, list_available_keys
-from .keys import KeyRing, save_sidecar as save_key_sidecar, view_spec
+from .keys import KeyRing, effective_hidden, save_sidecar as save_key_sidecar, view_spec
 from .media import cleanup_temp_files, probe_media
 from .overlay_host import KeyOverlayHost
 from .platform_info import detect_platform
@@ -1444,14 +1444,15 @@ class ViceDaemon:
             if self.key_ring is None:
                 self.key_ring = KeyRing(horizon)
             self.key_ring.horizon = horizon
-            self.key_ring.hide(ov.keys_hidden)
+            self.key_ring.hide(effective_hidden(view_spec(ov.keys_view, ov.keys_custom), ov.keys_hidden))
         else:
             self.key_ring = None
         place = {"position": ov.keys_position, "x": ov.keys_x, "y": ov.keys_y,
                  "scale": ov.keys_scale}
-        await self.key_overlay.sync(ov.keys, place, self.cfg.sharing.embed_color, ov.keys_hidden,
-                                    ov.keys_layout, ov.keys_style,
-                                    view_spec(ov.keys_view, ov.keys_custom))
+        view = view_spec(ov.keys_view, ov.keys_custom)
+        await self.key_overlay.sync(ov.keys, place, self.cfg.sharing.embed_color,
+                                    sorted(effective_hidden(view, ov.keys_hidden)),
+                                    ov.keys_layout, ov.keys_style, view)
 
     async def _toggle_key_overlay(self) -> None:
         self.cfg.overlay.keys = not self.cfg.overlay.keys
