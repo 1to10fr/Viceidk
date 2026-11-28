@@ -259,6 +259,10 @@ class DiscordConfig:
     # Show the game's own Discord icon as the large image, with Vice's logo as
     # a small badge. Off, or any failed lookup, sends the plain Vice logo.
     game_icons: bool = True
+    # While Sober is the game, put the Roblox game's name on the status line.
+    # It reads Sober's newest log for the place ID and asks Roblox's public
+    # asset page for the name. Any failure leaves the status as it was.
+    roblox_game_name: bool = True
     # User-managed game additions on top of the bundled games.json database.
     custom_games: list[DiscordCustomGame] = field(default_factory=list)
 

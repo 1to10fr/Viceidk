@@ -1151,7 +1151,15 @@ class ViceDaemon:
         if self._discord_task is None or self._discord_task.done():
             self._discord_task = asyncio.create_task(self._discord_presence_loop())
 
-    def _discord_activity(self, game: str) -> dict:
+    async def _discord_game_detail(self, game: str) -> Optional[str]:
+        """The Roblox game's name while Roblox is the game, otherwise None."""
+        if game.strip().lower() != "roblox" or not self.cfg.discord.roblox_game_name:
+            return None
+        from . import roblox_game
+        place = await asyncio.to_thread(roblox_game.current_place_id)
+        return await asyncio.to_thread(roblox_game.place_name, place) if place else None
+
+    def _discord_activity(self, game: str, detail: Optional[str] = None) -> dict:
         icon = None
         if self.cfg.discord.game_icons:
             from .game_icons import discord_icon_url
@@ -1170,7 +1178,7 @@ class ViceDaemon:
             }
         return {
             "details": f"Clipping {game} with Vice",
-            "state": game,
+            "state": detail or game,
             "timestamps": {"start": int(self._discord_started_at)},
             "assets": assets,
         }
@@ -1244,7 +1252,7 @@ class ViceDaemon:
                         if matched != self._discord_current_game:
                             self._discord_current_game = matched
                             self._discord_started_at = time.time()
-                        activity = self._discord_activity(matched)
+                        activity = self._discord_activity(matched, await self._discord_game_detail(matched))
                         if connected_now or activity != self._discord_last_activity:
                             if await self._discord_rpc.set_activity(activity):
                                 self._discord_last_activity = activity
