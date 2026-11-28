@@ -513,3 +513,70 @@ class HiddenKeysTests(unittest.TestCase):
 
 
 
+
+
+class MouseAndLookTests(unittest.TestCase):
+    def test_only_three_mouse_buttons_are_kept(self) -> None:
+        """Left, middle and right click light up a key; the rest of a mouse
+        (side buttons, anything else) is never recorded."""
+        ring = keys.KeyRing(30.0)
+        self.assertEqual(ring.record("BTN_LEFT", True, at=1.0), ("LMB", True))
+        self.assertEqual(ring.record("BTN_LEFT", False, at=1.2), ("LMB", False))
+        self.assertEqual(ring.record("BTN_MIDDLE", True, at=2.0), ("MMB", True))
+        self.assertEqual(ring.record("BTN_RIGHT", True, at=2.1), ("RMB", True))
+        self.assertIsNone(ring.record("BTN_SIDE", True, at=3.0))
+        self.assertIsNone(ring.record("BTN_EXTRA", True, at=3.0))
+
+    def test_a_hidden_mouse_button_is_not_recorded(self) -> None:
+        ring = keys.KeyRing(30.0)
+        ring.hide(["RMB"])
+        self.assertIsNone(ring.record("BTN_RIGHT", True, at=1.0))
+        self.assertEqual(ring.record("BTN_LEFT", True, at=1.0), ("LMB", True))
+
+    def test_compact_view_is_the_movement_keys_and_space(self) -> None:
+        shown = [k for row in keys.layout_rows("qwerty", "compact") for k, *_ in row]
+        self.assertEqual(shown, ["Q", "W", "E", "A", "S", "D", "SPACE"])
+        # Callers that do not say which view they want still get all of it.
+        full = [k for row in keys.layout_rows("qwerty") for k, *_ in row if k]
+        self.assertIn("TAB", full)
+        self.assertEqual(keys.normalize_key_view("nope"), keys.DEFAULT_KEY_VIEW)
+
+    def test_the_mouse_sits_beside_the_keys_inside_the_panel(self) -> None:
+        from vice.key_overlay import key_rects, panel_size
+
+        for view in ("compact", "full"):
+            for style in ("outline", "filled"):
+                width, height = panel_size(1.0, view, style, True)
+                plain, _ = panel_size(1.0, view, style, False)
+                self.assertGreater(width, plain)
+                rects = list(key_rects(1.0, (), "qwerty", view, True))
+                self.assertEqual({k for k, *_ in rects} & set(keys.MOUSE_KEYS), set(keys.MOUSE_KEYS))
+                keyboard_right = max(x + w for k, _, x, _, w, _ in rects if k not in keys.MOUSE_KEYS)
+                for key, _, x, y, w, h in rects:
+                    self.assertLessEqual(y + h, height)
+                    if key in keys.MOUSE_KEYS:
+                        self.assertGreater(x, keyboard_right)
+                        self.assertLessEqual(x + w, width)
+
+    def test_a_hidden_mouse_button_leaves_the_others(self) -> None:
+        from vice.key_overlay import key_rects, mouse_shown
+
+        shown = [k for k, *_ in key_rects(1.0, {"MMB"}, "qwerty", "compact", True)]
+        self.assertIn("LMB", shown)
+        self.assertNotIn("MMB", shown)
+        self.assertTrue(mouse_shown({"MMB"}))
+        self.assertFalse(mouse_shown(set(keys.MOUSE_KEYS)))
+
+    def test_the_old_panel_is_unchanged_without_the_new_options(self) -> None:
+        from vice.key_overlay import panel_size
+
+        # 5.5 key units and 4 gaps wide, 4 rows high, as before.
+        self.assertEqual(panel_size(1.0), (290, 218))
+
+    def test_unknown_style_and_view_fall_back(self) -> None:
+        from vice.config import Config, normalize_overlay
+
+        cfg = Config()
+        cfg.overlay.keys_style, cfg.overlay.keys_view = "neon", "huge"
+        normalize_overlay(cfg)
+        self.assertEqual((cfg.overlay.keys_style, cfg.overlay.keys_view), ("outline", "compact"))

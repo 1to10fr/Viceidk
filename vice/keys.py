@@ -40,7 +40,14 @@ EVDEV_TO_KEY: dict[str, str] = {
     "KEY_LEFTCTRL": "CTRL",
     "KEY_RIGHTCTRL": "CTRL",
     "KEY_SPACE": "SPACE",
+    # Mouse buttons, the left, middle (wheel click) and right ones. Movement
+    # and the rest of a mouse's buttons are never looked at.
+    "BTN_LEFT": "LMB",
+    "BTN_MIDDLE": "MMB",
+    "BTN_RIGHT": "RMB",
 }
+
+MOUSE_KEYS = ("LMB", "MMB", "RMB")
 
 LAYOUT_KEYS = frozenset(EVDEV_TO_KEY.values())
 
@@ -66,11 +73,32 @@ def normalize_key_layout(name: object) -> str:
     return value if value in KEY_LAYOUTS else DEFAULT_KEY_LAYOUT
 
 
-def layout_rows(name: object = DEFAULT_KEY_LAYOUT) -> list[list[tuple[Optional[str], str, float]]]:
-    """LAYOUT with the labels of layout *name*. Same keys, same widths."""
+# How much of the keyboard the panel shows: the whole LAYOUT, or just the
+# movement keys and the space bar, packed together.
+KEY_VIEWS = ("compact", "full")
+DEFAULT_KEY_VIEW = "compact"
+
+COMPACT_LAYOUT: list[list[tuple[Optional[str], str, float]]] = [
+    [("Q", "Q", 1), ("W", "W", 1), ("E", "E", 1)],
+    [("A", "A", 1), ("S", "S", 1), ("D", "D", 1)],
+    [("SPACE", "", 3)],
+]
+
+
+def normalize_key_view(name: object) -> str:
+    """*name* when it is a known view, the default otherwise."""
+    value = str(name or "").strip().lower()
+    return value if value in KEY_VIEWS else DEFAULT_KEY_VIEW
+
+
+def layout_rows(name: object = DEFAULT_KEY_LAYOUT,
+                view: object = "full") -> list[list[tuple[Optional[str], str, float]]]:
+    """LAYOUT (or the compact one, for view "compact") with the labels of
+    layout *name*. Same keys, same widths."""
     labels = _LAYOUT_LABELS.get(normalize_key_layout(name), {})
+    rows = COMPACT_LAYOUT if normalize_key_view(view) == "compact" else LAYOUT
     return [[(key, labels.get(key, label) if key is not None else label, span)
-             for key, label, span in row] for row in LAYOUT]
+             for key, label, span in row] for row in rows]
 
 
 class KeyRing:

@@ -1,7 +1,7 @@
 import {useEffect, useRef, type RefObject} from 'react';
 
 import {t} from '../lib/i18n';
-import {keyLayoutRows, keysAt, type KeyInterval} from '../lib/keyLayout';
+import {MOUSE_KEYS, keyLayoutRows, keysAt, normalizeKeyView, type KeyInterval} from '../lib/keyLayout';
 import {useStore} from '../state/store';
 
 /**
@@ -23,6 +23,9 @@ export function KeyOverlay({
   const hidden = (state.config?.overlay?.keys_hidden ?? []) as string[];
   // Which keyboard the labels are for, from Settings. QWERTY when unset.
   const layout = state.config?.overlay?.keys_layout;
+  // How much of the keyboard to draw, and whether any mouse button is wanted.
+  const view = normalizeKeyView(state.config?.overlay?.keys_view);
+  const mouseShown = MOUSE_KEYS.some(([id]) => !hidden.includes(id));
 
   useEffect(() => {
     let frame = 0;
@@ -43,8 +46,8 @@ export function KeyOverlay({
   }, [video, intervals]);
 
   return (
-    <div className="key-overlay" ref={root} aria-label={t('viewer.keysAria')} role="img">
-      {keyLayoutRows(layout).map((row, r) => (
+    <div className="key-overlay" data-view={view} ref={root} aria-label={t('viewer.keysAria')} role="img">
+      {keyLayoutRows(layout, view).map((row, r) => (
         <div className="key-overlay-row" key={r}>
           {row.map(([id, label, span], k) =>
             id === null || hidden.includes(id) ? (
@@ -57,6 +60,19 @@ export function KeyOverlay({
           )}
         </div>
       ))}
+      {mouseShown ? (
+        <div className="key-overlay-mouse">
+          {MOUSE_KEYS.map(([id]) =>
+            hidden.includes(id) ? (
+              <span key={id} />
+            ) : (
+              <span key={id} className="key-cap" data-key={id}>
+                {id}
+              </span>
+            ),
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

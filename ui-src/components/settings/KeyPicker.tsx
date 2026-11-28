@@ -1,7 +1,5 @@
 import {t} from '../../lib/i18n';
-import {KEY_LAYOUT, keyLayoutRows} from '../../lib/keyLayout';
-
-const ALL_KEYS = KEY_LAYOUT.flat().flatMap(([id]) => (id ? [id] : []));
+import {MOUSE_KEYS, keyLayoutRows} from '../../lib/keyLayout';
 
 /**
  * The overlay's panel, where a click takes a key off it or puts it back
@@ -10,17 +8,22 @@ const ALL_KEYS = KEY_LAYOUT.flat().flatMap(([id]) => (id ? [id] : []));
 export function KeyPicker({
   hidden,
   layout,
+  view,
   onChange,
 }: {
   hidden: string[];
   /** Which keyboard the labels are for. QWERTY when unset. */
   layout?: string;
+  /** How much of the keyboard the panel shows: compact or full. */
+  view?: string;
   onChange: (next: string[]) => void;
 }) {
-  const lastOne = hidden.length >= ALL_KEYS.length - 1;
+  const rows = keyLayoutRows(layout, view ?? 'full');
+  const shown = [...rows.flat().flatMap(([id]) => (id ? [id] : [])), ...MOUSE_KEYS.map(([id]) => id)];
+  const lastOne = shown.filter(id => !hidden.includes(id)).length <= 1;
   return (
     <div className="key-picker" role="group" aria-label={t('settings.keyOverlayKeys')}>
-      {keyLayoutRows(layout).map((row, r) => (
+      {rows.map((row, r) => (
         <div className="key-picker-row" key={r}>
           {row.map(([id, label, span], k) => {
             if (id === null) return <span key={k} style={{gridColumn: `span ${span * 2}`}} />;
@@ -41,6 +44,24 @@ export function KeyPicker({
           })}
         </div>
       ))}
+      <div className="key-picker-row">
+        {MOUSE_KEYS.map(([id, label]) => {
+          const on = !hidden.includes(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              className="key-picker-key"
+              style={{gridColumn: 'span 3'}}
+              aria-pressed={on}
+              aria-label={label}
+              disabled={on && lastOne}
+              onClick={() => onChange(on ? [...hidden, id] : hidden.filter(key => key !== id))}>
+              {id}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -1187,6 +1187,25 @@ kbd {
   width: min(320px, 26%);
 }
 
+/* Compact view: three keys across, so the panel is about half as wide. */
+.key-overlay[data-view='compact'] {
+  width: min(150px, 20%);
+}
+
+.viewer-stage[data-expanded] .key-overlay[data-view='compact'] {
+  width: min(180px, 16%);
+}
+
+.key-overlay[data-view='compact'] .key-overlay-row {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.key-overlay-mouse {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 5px;
+}
+
 .key-overlay-row {
   display: grid;
   grid-template-columns: repeat(11, 1fr);

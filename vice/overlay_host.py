@@ -15,7 +15,7 @@ import os
 import time
 from typing import Callable, Iterable, Optional
 
-from .keys import DEFAULT_KEY_LAYOUT, normalize_key_layout
+from .keys import DEFAULT_KEY_LAYOUT, DEFAULT_KEY_VIEW, normalize_key_layout, normalize_key_view
 from .runtime import has_display, in_vice_flatpak
 
 log = logging.getLogger(__name__)
@@ -38,6 +38,8 @@ class KeyOverlayHost:
         self._accent = ""
         self._hidden: list[str] = []
         self._layout = DEFAULT_KEY_LAYOUT
+        self._style = "outline"
+        self._view = DEFAULT_KEY_VIEW
         self._moving = False
         self._starts: list[float] = []
         self.error: Optional[str] = None
@@ -52,9 +54,14 @@ class KeyOverlayHost:
         return {"running": self.running, "error": self.error, "moving": self._moving}
 
     async def sync(self, enabled: bool, place: dict, accent: str, hidden: Iterable[str] = (),
-                   layout: str = DEFAULT_KEY_LAYOUT) -> None:
+                   layout: str = DEFAULT_KEY_LAYOUT, style: str = "outline",
+                   view: str = DEFAULT_KEY_VIEW) -> None:
         """Bring the overlay in line with the settings."""
         self._wanted = enabled
+        view = normalize_key_view(view)
+        style = style if style in ("outline", "filled") else "outline"
+        changed_look = (style, view) != (self._style, self._view)
+        self._style, self._view = style, view
         layout = normalize_key_layout(layout)
         changed_layout = layout != self._layout
         self._layout = layout
@@ -77,6 +84,8 @@ class KeyOverlayHost:
             self._send({"t": "hide", "keys": self._hidden})
         if changed_layout:
             self._send({"t": "layout", "name": self._layout})
+        if changed_look:
+            self._send({"t": "look", "style": self._style, "view": self._view})
 
     def key(self, key: str, down: bool) -> None:
         if self.running:
@@ -126,6 +135,9 @@ class KeyOverlayHost:
         if self._layout != DEFAULT_KEY_LAYOUT:
             # The overlay starts on the default, so only a choice needs saying.
             self._send({"t": "layout", "name": self._layout})
+        if (self._style, self._view) != ("outline", DEFAULT_KEY_VIEW):
+            # The overlay starts on these, so only a choice needs saying.
+            self._send({"t": "look", "style": self._style, "view": self._view})
         self._reader = asyncio.create_task(self._read(self._proc))
         self._on_state()
 

@@ -58,6 +58,8 @@ class HotkeyListener:
         # hotplug. The device handle is kept so stop()/reaping can close
         # it even when the task never got to run.
         self._listeners: dict[str, tuple[InputDevice, asyncio.Task]] = {}
+        # Mice, listened to for the overlay only: three buttons, nothing else.
+        self._mouse_listeners: dict[str, tuple[InputDevice, asyncio.Task]] = {}
         self._supervisor: asyncio.Task | None = None
         self._running = False
         # Per-key pending single-tap timer tasks
@@ -112,6 +114,7 @@ class HotkeyListener:
         """
         self._running = True
         self._attach_new_keyboards(initial=True)
+        self._attach_new_mice()
         if not self._listeners:
             log.warning(
                 "No keyboard devices found in /dev/input/. "
@@ -135,8 +138,13 @@ class HotkeyListener:
             task.cancel()
             tasks.append(task)
             _close_quietly(dev)
+        for dev, task in self._mouse_listeners.values():
+            task.cancel()
+            tasks.append(task)
+            _close_quietly(dev)
         await asyncio.gather(*tasks, return_exceptions=True)
         self._listeners.clear()
+        self._mouse_listeners.clear()
 
     async def _supervise(self) -> None:
         try:
@@ -148,8 +156,42 @@ class HotkeyListener:
                         _close_quietly(dev)
                         del self._listeners[path]
                 self._attach_new_keyboards()
+                for path, (dev, task) in list(self._mouse_listeners.items()):
+                    if task.done():
+                        _close_quietly(dev)
+                        del self._mouse_listeners[path]
+                self._attach_new_mice()
         except asyncio.CancelledError:
             pass
+
+    def _attach_new_mice(self) -> None:
+        skip = set(self._listeners) | set(self._mouse_listeners)
+        for dev in _find_mice(skip_paths=skip):
+            log.info("Listening for mouse buttons on %s (%s)", dev.path, dev.name)
+            self._mouse_listeners[dev.path] = (dev, asyncio.create_task(self._listen_mouse(dev)))
+
+    async def _listen_mouse(self, dev: InputDevice) -> None:
+        """Pass the left, middle and right button to the key observer. Motion,
+        the wheel and every other button of the mouse are never read."""
+        try:
+            async for event in dev.async_read_loop():
+                if not self._running:
+                    break
+                name = MOUSE_BUTTONS.get(event.code) if event.type == ecodes.EV_KEY else None
+                observer = self.key_observer
+                # value 2 is autorepeat, which a button never sends.
+                if name is None or observer is None or event.value not in (0, 1):
+                    continue
+                try:
+                    observer(name, event.value == 1)
+                except Exception:
+                    log.exception("Key observer raised")
+        except OSError as exc:
+            log.debug("Mouse %s disconnected: %s", dev.path, exc)
+        except asyncio.CancelledError:
+            pass
+        finally:
+            _close_quietly(dev)
 
     def _attach_new_keyboards(self, initial: bool = False) -> None:
         for dev in _find_keyboards(skip_paths=set(self._listeners)):
@@ -279,6 +321,36 @@ def _close_quietly(dev: InputDevice) -> None:
         dev.close()
     except Exception as exc:
         log.debug("Could not close %s: %s", getattr(dev, "path", dev), exc)
+
+
+MOUSE_BUTTONS = {
+    ecodes.BTN_LEFT: "BTN_LEFT",
+    ecodes.BTN_MIDDLE: "BTN_MIDDLE",
+    ecodes.BTN_RIGHT: "BTN_RIGHT",
+}
+
+
+def _find_mice(skip_paths: set[str] | None = None) -> list[InputDevice]:
+    """Readable /dev/input pointing devices that are not keyboards. A
+    keyboard that is also a mouse is already listened to as a keyboard."""
+    skip = skip_paths or set()
+    devices: list[InputDevice] = []
+    for path in evdev.list_devices():
+        if path in skip:
+            continue
+        try:
+            dev = InputDevice(path)
+        except (PermissionError, OSError):
+            continue
+        try:
+            keys = dev.capabilities().get(ecodes.EV_KEY, [])
+            if ecodes.BTN_LEFT in keys and ecodes.KEY_A not in keys and ecodes.KEY_SPACE not in keys:
+                devices.append(dev)
+                continue
+        except OSError:
+            pass
+        _close_quietly(dev)
+    return devices
 
 
 def _find_keyboards(skip_paths: set[str] | None = None) -> list[InputDevice]:

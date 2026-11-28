@@ -20,7 +20,7 @@ else:
 
 import tomli_w
 
-from .keys import DEFAULT_KEY_LAYOUT, KEY_LAYOUTS, LAYOUT_KEYS
+from .keys import DEFAULT_KEY_LAYOUT, DEFAULT_KEY_VIEW, KEY_LAYOUTS, KEY_VIEWS, LAYOUT_KEYS
 from .runtime import actual_home_dir, resolve_path
 
 CONFIG_DIR = actual_home_dir() / ".config" / "vice"
@@ -325,6 +325,13 @@ class OverlayConfig:
     # stay where they are and the same physical key lights up either way; only
     # what is printed on them changes.
     keys_layout: str = DEFAULT_KEY_LAYOUT
+    # How the panel is drawn: outline (see-through keys with a light edge,
+    # slanted, the way a game overlay looks) | filled (solid tonal keys).
+    keys_style: str = "outline"
+    # How much of the keyboard it shows: compact (Q W E, A S D and the space
+    # bar) | full. Mouse buttons are shown with either; take them off in
+    # keys_hidden (LMB, MMB, RMB).
+    keys_view: str = DEFAULT_KEY_VIEW
 
 
 @dataclass
@@ -486,6 +493,9 @@ KEY_OVERLAY_POSITIONS = ("bottom-left", "bottom-right", "top-left", "top-right",
                          "bottom-center", "custom")
 
 
+KEY_OVERLAY_STYLES = ("outline", "filled")
+
+
 def normalize_overlay(cfg: "Config") -> None:
     ov = cfg.overlay
     if ov.keys_position not in KEY_OVERLAY_POSITIONS:
@@ -511,6 +521,12 @@ def normalize_overlay(cfg: "Config") -> None:
         log.warning("overlay.keys_layout=%r is unknown, using %s", ov.keys_layout, DEFAULT_KEY_LAYOUT)
         layout = DEFAULT_KEY_LAYOUT
     ov.keys_layout = layout
+    if ov.keys_style not in KEY_OVERLAY_STYLES:
+        log.warning("overlay.keys_style=%r is unknown, using outline", ov.keys_style)
+        ov.keys_style = "outline"
+    if ov.keys_view not in KEY_VIEWS:
+        log.warning("overlay.keys_view=%r is unknown, using %s", ov.keys_view, DEFAULT_KEY_VIEW)
+        ov.keys_view = DEFAULT_KEY_VIEW
 
 
 DISCORD_SIZE_CHOICES = (20, 50, 500)

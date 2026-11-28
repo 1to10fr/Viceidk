@@ -35,6 +35,7 @@ import {useAccentChoice} from '../lib/accentChoice';
 import {customAccent as deriveCustom} from '../theme/viceTheme';
 import {AudioTracks, type AudioSource} from '../components/settings/AudioTracks';
 import {KeyPicker} from '../components/settings/KeyPicker';
+import {MOUSE_IDS} from '../lib/keyLayout';
 import {SoundPackPicker} from '../components/settings/SoundPackPicker';
 import {KeyCapture} from '../components/settings/KeyCapture';
 import {
@@ -1238,10 +1239,62 @@ export function Settings() {
             />
           </Row>
 
+          <Row label={t('settings.keyOverlayStyle')} help={t('settings.keyOverlayStyleHelp')}>
+            <Select
+              label={t('settings.keyOverlayStyle')}
+              value={draft.keyOverlayStyle}
+              onChange={keyOverlayStyle => {
+                update({keyOverlayStyle});
+                void persistNow(
+                  {overlay: {keys_style: keyOverlayStyle}},
+                  () => undefined,
+                  t('settings.errSaveOverlay'),
+                );
+              }}
+              options={[
+                ['outline', t('settings.overlayStyleOutline')],
+                ['filled', t('settings.overlayStyleFilled')],
+              ]}
+            />
+          </Row>
+
+          <Row label={t('settings.keyOverlayView')} help={t('settings.keyOverlayViewHelp')}>
+            <Select
+              label={t('settings.keyOverlayView')}
+              value={draft.keyOverlayView}
+              onChange={keyOverlayView => {
+                update({keyOverlayView});
+                void persistNow(
+                  {overlay: {keys_view: keyOverlayView}},
+                  () => undefined,
+                  t('settings.errSaveOverlay'),
+                );
+              }}
+              options={[
+                ['compact', t('settings.overlayViewCompact')],
+                ['full', t('settings.overlayViewFull')],
+              ]}
+            />
+          </Row>
+
+          <Row label={t('settings.keyOverlayMouse')} help={t('settings.keyOverlayMouseHelp')}>
+            <Toggle
+              label={t('settings.keyOverlayMouse')}
+              checked={!MOUSE_IDS.every(id => draft.keyOverlayHidden.includes(id))}
+              onChange={on => {
+                const rest = draft.keyOverlayHidden.filter(id => !MOUSE_IDS.includes(id));
+                const keyOverlayHidden = on ? rest : [...rest, ...MOUSE_IDS];
+                update({keyOverlayHidden});
+                void persistNow({overlay: {keys_hidden: keyOverlayHidden}}, () => undefined, t('settings.errSaveOverlay'));
+              }}
+            />
+          </Row>
+
           <Row label={t('settings.keyOverlayKeys')} stack help={t('settings.keyOverlayKeysHelp')}>
             <KeyPicker
               hidden={draft.keyOverlayHidden}
               layout={draft.keyOverlayLayout}
+              view={draft.keyOverlayView}
               onChange={keyOverlayHidden => {
                 update({keyOverlayHidden});
                 void persistNow({overlay: {keys_hidden: keyOverlayHidden}}, () => undefined, t('settings.errSaveOverlay'));

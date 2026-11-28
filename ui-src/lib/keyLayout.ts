@@ -9,6 +9,40 @@ export const KEY_LAYOUT: Array<Array<[string | null, string, number]>> = [
   [['CTRL', 'Ctrl', 1.5], ['SPACE', '', 4]],
 ];
 
+/** The compact view: the movement keys and the space bar, packed together. */
+export const COMPACT_LAYOUT: typeof KEY_LAYOUT = [
+  [['Q', 'Q', 1], ['W', 'W', 1], ['E', 'E', 1]],
+  [['A', 'A', 1], ['S', 'S', 1], ['D', 'D', 1]],
+  [['SPACE', '', 3]],
+];
+
+/** Mouse buttons, shown beside the keys: id and the name used in Settings. */
+export const MOUSE_KEYS = [
+  ['LMB', 'Left click'],
+  ['MMB', 'Wheel click'],
+  ['RMB', 'Right click'],
+] as const;
+export const MOUSE_IDS: string[] = MOUSE_KEYS.map(([id]) => id);
+
+/** How much of the keyboard the panel shows, the same as vice/keys.py. */
+export const KEY_VIEWS = ['compact', 'full'] as const;
+export type KeyViewName = (typeof KEY_VIEWS)[number];
+export const DEFAULT_KEY_VIEW: KeyViewName = 'compact';
+
+/** How the panel is drawn, the same as vice/config.py. */
+export const KEY_STYLES = ['outline', 'filled'] as const;
+export type KeyStyleName = (typeof KEY_STYLES)[number];
+
+export function normalizeKeyView(name: unknown): KeyViewName {
+  const value = String(name ?? '').trim().toLowerCase();
+  return (KEY_VIEWS as readonly string[]).includes(value) ? (value as KeyViewName) : DEFAULT_KEY_VIEW;
+}
+
+export function normalizeKeyStyle(name: unknown): KeyStyleName {
+  const value = String(name ?? '').trim().toLowerCase();
+  return (KEY_STYLES as readonly string[]).includes(value) ? (value as KeyStyleName) : 'outline';
+}
+
 /** Keyboards the panel can be labelled for, the same as vice/keys.py. */
 export const KEY_LAYOUTS = ['qwerty', 'azerty'] as const;
 export type KeyLayoutName = (typeof KEY_LAYOUTS)[number];
@@ -31,10 +65,11 @@ export function normalizeKeyLayout(name: unknown): KeyLayoutName {
   return (KEY_LAYOUTS as readonly string[]).includes(value) ? (value as KeyLayoutName) : DEFAULT_KEY_LAYOUT;
 }
 
-/** KEY_LAYOUT with the labels of layout `name`. Same keys, same widths. */
-export function keyLayoutRows(name: unknown): typeof KEY_LAYOUT {
+/** KEY_LAYOUT (or the compact one) with the labels of layout `name`. Same keys, same widths. */
+export function keyLayoutRows(name: unknown, view?: unknown): typeof KEY_LAYOUT {
   const labels = LAYOUT_LABELS[normalizeKeyLayout(name)];
-  return KEY_LAYOUT.map(row =>
+  const rows = view === undefined || normalizeKeyView(view) === 'full' ? KEY_LAYOUT : COMPACT_LAYOUT;
+  return rows.map(row =>
     row.map(([id, label, span]): [string | null, string, number] => [
       id,
       id !== null && labels[id] !== undefined ? labels[id] : label,

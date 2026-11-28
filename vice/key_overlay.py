@@ -7,6 +7,7 @@ over stdin, one JSON object per line:
     {"t": "style", "accent": "#8ab9f3"}
     {"t": "layout", "name": "azerty"}
     {"t": "place", "position": "bottom-left", "x": 0, "y": 0, "scale": 1.0}
+    {"t": "look", "style": "outline", "view": "compact"}
     {"t": "move", "on": true}
 
 and hears back on stdout:
@@ -32,7 +33,8 @@ import traceback
 from importlib.resources import files as _pkg_files
 from typing import Collection
 
-from .keys import DEFAULT_KEY_LAYOUT, LAYOUT, layout_rows, normalize_key_layout
+from .keys import (COMPACT_LAYOUT, DEFAULT_KEY_LAYOUT, DEFAULT_KEY_VIEW, KEY_VIEWS, LAYOUT,
+                   MOUSE_KEYS, layout_rows, normalize_key_layout)
 
 PRESETS = ("bottom-left", "bottom-right", "top-left", "top-right", "bottom-center")
 EDGE = 32
@@ -43,6 +45,14 @@ PAD = 12
 # the web UI's tiles use.
 PRESS_MS = 90.0
 RELEASE_MS = 160.0
+# The outline style leans over by this much, and its keys are drawn with a
+# line this many pixels wide at scale 1.
+SHEAR = 0.22
+OUTLINE = 2.0
+# The mouse beside the keys: the gap before it and its width, in key units.
+MOUSE_GAP = 0.6
+MOUSE_W = 2.0
+STYLES = ("outline", "filled")
 
 
 def _accents() -> dict:
@@ -70,11 +80,37 @@ def _rgb(hex_colour: str, alpha: float = 1.0) -> tuple[float, float, float, floa
     return r, g, b, alpha
 
 
-def panel_size(scale: float) -> tuple[int, int]:
-    unit, gap, pad = UNIT * scale, GAP * scale, PAD * scale
-    width = 5.5 * unit + 4 * gap + 2 * pad
-    height = len(LAYOUT) * unit + (len(LAYOUT) - 1) * gap + 2 * pad
+def mouse_shown(hidden: Collection[str] = ()) -> bool:
+    """Whether any of the mouse's buttons is still on the panel."""
+    return any(key not in hidden for key in MOUSE_KEYS)
+
+
+def _grid_size(scale: float, view: str) -> tuple[float, float]:
+    """Width and height of the keys alone, without padding."""
+    unit, gap = UNIT * scale, GAP * scale
+    if view == "compact":
+        width, rows = 3 * unit + 2 * gap, len(COMPACT_LAYOUT)
+    else:
+        width, rows = 5.5 * unit + 4 * gap, len(LAYOUT)
+    return width, rows * unit + (rows - 1) * gap
+
+
+def panel_size(scale: float, view: str = "full", style: str = "filled",
+               mouse: bool = False) -> tuple[int, int]:
+    unit, pad = UNIT * scale, PAD * scale
+    grid_w, grid_h = _grid_size(scale, view)
+    width = grid_w + 2 * pad + ((MOUSE_GAP + MOUSE_W) * unit if mouse else 0)
+    height = grid_h + 2 * pad
+    if style == "outline":
+        width += SHEAR * height
     return math.ceil(width), math.ceil(height)
+
+
+def mouse_body(scale: float, view: str = "full") -> tuple[float, float, float, float]:
+    """(x, y, w, h) of the mouse's outline, to the right of the keys."""
+    unit, pad = UNIT * scale, PAD * scale
+    grid_w, grid_h = _grid_size(scale, view)
+    return pad + grid_w + MOUSE_GAP * unit, pad, MOUSE_W * unit, grid_h
 
 
 def _rounded(cr, x: float, y: float, w: float, h: float, r: float) -> None:
@@ -91,13 +127,14 @@ def _mix(a: tuple, b: tuple, t: float) -> tuple:
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def key_rects(scale: float, hidden: Collection[str] = (), layout: str = DEFAULT_KEY_LAYOUT):
+def key_rects(scale: float, hidden: Collection[str] = (), layout: str = DEFAULT_KEY_LAYOUT,
+              view: str = "full", mouse: bool = False):
     """(key, label, x, y, w, h) for every key on the panel, labelled for
     keyboard *layout*. A key taken off it leaves its space, so the rest stay
-    where the hand expects them (#258)."""
+    where the hand expects them (#258). With *mouse*, its buttons follow."""
     unit, gap, pad = UNIT * scale, GAP * scale, PAD * scale
     y = pad
-    for row in layout_rows(layout):
+    for row in layout_rows(layout, view):
         x = pad
         for key, label, span in row:
             w = span * unit + (span - 1) * gap if span >= 1 else span * unit
@@ -105,24 +142,51 @@ def key_rects(scale: float, hidden: Collection[str] = (), layout: str = DEFAULT_
                 yield key, label, x, y, w, unit
             x += w + gap
         y += unit + gap
+    if mouse:
+        bx, by, bw, bh = mouse_body(scale, view)
+        inset = gap * 1.5
+        channel = 0.34 * unit
+        button_w = (bw - 2 * inset - channel) / 2
+        button_h = 0.52 * bh
+        if "LMB" not in hidden:
+            yield "LMB", "", bx + inset, by + inset, button_w, button_h
+        if "RMB" not in hidden:
+            yield "RMB", "", bx + bw - inset - button_w, by + inset, button_w, button_h
+        if "MMB" not in hidden:
+            wheel_w = 0.2 * unit
+            yield "MMB", "", bx + (bw - wheel_w) / 2, by + inset + 0.08 * unit, wheel_w, 0.62 * unit
 
 
 def _draw_cap(cr, scheme: dict, scale: float, label: str,
-              x: float, y: float, w: float, h: float, t: float) -> None:
+              x: float, y: float, w: float, h: float, t: float,
+              style: str = "filled") -> None:
     """One key, *t* of the way into its press: rounder at rest, squarer and
-    a little smaller when held, filled with the primary."""
+    a little smaller when held, filled with the primary. In the outline style
+    an idle key is see-through with a light edge instead of a tonal fill."""
     import cairo
 
-    idle_fill = _rgb(scheme.get("secondaryContainer", "#324862"))
-    idle_text = _rgb(scheme.get("onSecondaryContainer", "#d2e4ff"))
     held_fill = _rgb(scheme.get("base", "#8ab9f3"))
     held_text = _rgb(scheme.get("onBase", "#003259"))
+    outline = style == "outline"
+    if outline:
+        edge = _rgb(scheme.get("onSurface", "#e6e6e6"), 0.92)
+        idle_fill = _rgb("#000000", 0.38)
+        idle_text = edge
+    else:
+        idle_fill = _rgb(scheme.get("secondaryContainer", "#324862"))
+        idle_text = _rgb(scheme.get("onSecondaryContainer", "#d2e4ff"))
     shrink = 0.06 * t
     kx, ky = x + w * shrink / 2, y + h * shrink / 2
     kw, kh = w * (1 - shrink), h * (1 - shrink)
-    _rounded(cr, kx, ky, kw, kh, h * (0.32 - 0.16 * t))
+    _rounded(cr, kx, ky, kw, kh, min(w, h) * (0.32 - 0.16 * t))
     cr.set_source_rgba(*_mix(idle_fill, held_fill, t))
-    cr.fill()
+    if outline:
+        cr.fill_preserve()
+        cr.set_line_width(OUTLINE * scale)
+        cr.set_source_rgba(*_mix(edge, held_fill, t))
+        cr.stroke()
+    else:
+        cr.fill()
     if label:
         cr.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size((13 if len(label) > 1 else 16) * scale)
@@ -134,9 +198,11 @@ def _draw_cap(cr, scheme: dict, scale: float, label: str,
 
 
 def draw(cr, scheme: dict, scale: float, pressed: dict[str, float], moving: bool = False,
-         hidden: Collection[str] = (), layout: str = DEFAULT_KEY_LAYOUT) -> None:
+         hidden: Collection[str] = (), layout: str = DEFAULT_KEY_LAYOUT,
+         style: str = "filled", view: str = "full", mouse: bool = False) -> None:
     """Paint the panel. *pressed* maps a key to how far into its press it is,
-    0 to 1. *layout* picks the labels, QWERTY or AZERTY.
+    0 to 1. *layout* picks the labels, QWERTY or AZERTY. *style* is "filled"
+    or "outline", *view* "full" or "compact", and *mouse* adds its buttons.
 
     M3 Expressive: the panel is a surface container, idle keys the tonal
     secondary container, a held key the primary, and the shape answers the
@@ -144,23 +210,42 @@ def draw(cr, scheme: dict, scale: float, pressed: dict[str, float], moving: bool
     """
     import cairo
 
-    width, height = panel_size(scale)
+    outline = style == "outline"
+    width, height = panel_size(scale, view, style, mouse)
     cr.set_operator(cairo.OPERATOR_SOURCE)
     cr.set_source_rgba(0, 0, 0, 0)
     cr.paint()
     cr.set_operator(cairo.OPERATOR_OVER)
 
-    _rounded(cr, 0, 0, width, height, 28 * scale)
-    cr.set_source_rgba(*_rgb(scheme.get("surfaceLow", "#191b23"), 0.88))
-    cr.fill_preserve()
-    if moving:
-        cr.set_line_width(2 * scale)
-        cr.set_source_rgba(*_rgb(scheme.get("base", "#8ab9f3")))
-        cr.stroke()
-    else:
-        cr.new_path()
-    for key, label, x, y, w, h in key_rects(scale, hidden, layout):
-        _draw_cap(cr, scheme, scale, label, x, y, w, h, pressed.get(key, 0.0))
+    inner = width
+    if outline:
+        # Lean the whole panel over, like the keys of a game overlay.
+        lean = SHEAR * height
+        inner = width - lean
+        cr.transform(cairo.Matrix(1, 0, -SHEAR, 1, lean, 0))
+    if not outline or moving:
+        _rounded(cr, 0, 0, inner, height, 28 * scale)
+        if not outline:
+            cr.set_source_rgba(*_rgb(scheme.get("surfaceLow", "#191b23"), 0.88))
+            cr.fill_preserve()
+        if moving:
+            cr.set_line_width(2 * scale)
+            cr.set_source_rgba(*_rgb(scheme.get("base", "#8ab9f3")))
+            cr.stroke()
+        else:
+            cr.new_path()
+    if mouse:
+        bx, by, bw, bh = mouse_body(scale, view)
+        _rounded(cr, bx, by, bw, bh, bw * 0.46)
+        if outline:
+            cr.set_line_width(OUTLINE * scale)
+            cr.set_source_rgba(*_rgb(scheme.get("onSurface", "#e6e6e6"), 0.92))
+            cr.stroke()
+        else:
+            cr.set_source_rgba(*_rgb(scheme.get("surfaceHigh", "#272a33"), 0.9))
+            cr.fill()
+    for key, label, x, y, w, h in key_rects(scale, hidden, layout, view, mouse):
+        _draw_cap(cr, scheme, scale, label, x, y, w, h, pressed.get(key, 0.0), style)
 
 
 def render_burn_assets(out_dir, accent: str, scale: float, hidden: Collection[str] = (),
@@ -213,6 +298,8 @@ class Overlay:
         self.drag_from: tuple[float, float] | None = None
         self.hidden: frozenset[str] = frozenset()
         self.layout = DEFAULT_KEY_LAYOUT
+        self.style = "outline"
+        self.view = DEFAULT_KEY_VIEW
         self.down: dict[str, bool] = {}
         self.progress: dict[str, float] = {}
         self.last_tick = time.monotonic()
@@ -324,6 +411,16 @@ class Overlay:
             self.area.queue_draw()
         elif kind == "hide":
             self.hidden = frozenset(str(k) for k in message.get("keys", ()))
+            # The mouse takes room only while a button of it is shown.
+            self._resize()
+            self._place()
+            self.area.queue_draw()
+        elif kind == "look":
+            style, view = str(message.get("style", "")), str(message.get("view", ""))
+            self.style = style if style in STYLES else "outline"
+            self.view = view if view in KEY_VIEWS else DEFAULT_KEY_VIEW
+            self._resize()
+            self._place()
             self.area.queue_draw()
         elif kind == "move":
             self.moving = bool(message.get("on"))
@@ -332,8 +429,11 @@ class Overlay:
 
     # ── geometry ──────────────────────────────────────────────────────────
 
+    def _size(self) -> tuple[int, int]:
+        return panel_size(self.scale, self.view, self.style, mouse_shown(self.hidden))
+
     def _resize(self) -> None:
-        width, height = panel_size(self.scale)
+        width, height = self._size()
         self.area.set_size_request(width, height)
         self.win.resize(width, height)
 
@@ -347,7 +447,7 @@ class Overlay:
     def _preset_xy(self) -> tuple[int, int]:
         """Top-left of the panel for the current preset, on its monitor."""
         geo = self._monitor_geometry()
-        width, height = panel_size(self.scale)
+        width, height = self._size()
         if self.position == "custom":
             return self.custom
         x = EDGE if "left" in self.position else geo.width - width - EDGE
@@ -389,7 +489,7 @@ class Overlay:
         if window is None:
             return
         if self.moving:
-            width, height = panel_size(self.scale)
+            width, height = self._size()
             region = cairo.Region(cairo.RectangleInt(0, 0, width, height))
         else:
             region = cairo.Region()
@@ -409,7 +509,7 @@ class Overlay:
         if not self.moving or self.drag_from is None:
             return False
         geo = self._monitor_geometry()
-        width, height = panel_size(self.scale)
+        width, height = self._size()
         if self.layer:
             # Surface coordinates: after each margin change the surface sits
             # under the pointer again, so the offset from the grab point is
@@ -459,7 +559,8 @@ class Overlay:
 
     def _on_draw(self, _widget, cr) -> bool:
         eased = {k: 1 - (1 - v) ** 3 for k, v in self.progress.items() if v > 0}
-        draw(cr, self.scheme, self.scale, eased, self.moving, self.hidden, self.layout)
+        draw(cr, self.scheme, self.scale, eased, self.moving, self.hidden, self.layout,
+             self.style, self.view, mouse_shown(self.hidden))
         return True
 
 
