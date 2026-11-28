@@ -1498,8 +1498,12 @@ class ViceDaemon:
             return
         if self.share:
             await self.share.refresh_clip(path.stem)
-            if self.cfg.overlay.keys_in_clips:
-                asyncio.create_task(self.share.bake_clip_keys(path.stem))
+            asyncio.create_task(self._bake_then_warm(path.stem))
+
+    async def _bake_then_warm(self, slug: str) -> None:
+        if self.cfg.overlay.keys_in_clips:
+            await self.share.bake_clip_keys(slug)
+        await self.share.warm_share_copy(slug)
 
     def _get_status(self) -> dict:
         return {

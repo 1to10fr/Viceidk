@@ -1619,6 +1619,16 @@ class ShareServer:
             tmp.unlink(missing_ok=True)
             shutil.rmtree(work, ignore_errors=True)
 
+    async def warm_share_copy(self, slug: str) -> None:
+        """Make the link-sized copy now so the first visitor isn't waiting."""
+        path = self._clips.get(slug)
+        if not path or not path.exists():
+            return
+        try:
+            await self._prepare_discord_copy(slug, self._with_keys(path))
+        except Exception as exc:
+            log.debug("Could not pre-make the share copy of %s: %s", slug, exc)
+
     def _with_keys(self, path: Path) -> Path:
         """The clip with the keyboard burned in when one was made."""
         baked = path.parent / ".keys" / f"{path.stem}.mp4"
@@ -1928,7 +1938,15 @@ class ShareServer:
         # a cached response may belong to a different video than the slug
         # currently names.
         if public:
+            # Discord only plays small H.264/AAC files, so links serve the
+            # Discord-sized copy (made ahead of time when the clip was saved).
             path = self._with_keys(path)
+            try:
+                path = await self._prepare_discord_copy(slug, path) or path
+            except (DiscordTooLarge, web.HTTPException):
+                pass
+            except Exception:
+                log.exception("Discord copy for %s failed, serving the clip", slug)
         content_type = ("video/x-matroska" if path.suffix.lower() == ".mkv"
                         else "video/mp4")
         return web.FileResponse(
