@@ -1660,3 +1660,12 @@ kbd {
     display: block;
   }
 }
+
+.clip-link-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 8px;
+  padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent, #0099ff);
+  background: transparent; color: var(--accent, #0099ff); font: inherit;
+  font-size: 12px; cursor: pointer;
+}
+.clip-link-btn:hover { background: var(--accent, #0099ff); color: #fff; }
+.clip-link-btn svg { width: 14px; height: 14px; }

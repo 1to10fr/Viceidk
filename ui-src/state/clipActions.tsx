@@ -126,6 +126,7 @@ export function useClipActions(): {actions: ClipActions; overlays: ReactNode} {
       onOpen: clip => openViewer(clip.slug),
       onTrim: clip => openTrim(clip.slug),
       onShare: share,
+      onCopyLink: copyLink,
       onShareMenu: clip => openShare(clip.slug),
       shareLabel: shareButtonLabel(discordFile),
       onCopyFile: copyFile,

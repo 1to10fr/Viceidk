@@ -134,6 +134,7 @@
     "trim": "Trim",
     "copyVideo": "Copy video to clipboard",
     "copyShareLink": "Copy share link",
+    "copyLinkBtn": "Copy link",
     "share": "Share",
     "noShareLink": "No share link yet",
     "reveal": "Reveal in file manager",

@@ -26,6 +26,8 @@ export interface ClipActions {
   onReveal?: (clip: Clip) => void;
   onCopyFile?: (clip: Clip) => void;
   onShare?: (clip: Clip) => void;
+  /** Always copies the watch link, whatever Share is set to do. */
+  onCopyLink?: (clip: Clip) => void;
   /** Right-click on Share: the share sheet with every way out. */
   onShareMenu?: (clip: Clip) => void;
   /** Tooltip for the Share button, which depends on what it copies. */
@@ -205,6 +207,12 @@ export function ClipCard({
           {clip.views ? <span className="clip-views">{t('card.views', {count: clip.views})}</span> : null}
         </div>
 
+        {actions.onCopyLink && !broken ? (
+          <button type="button" className="clip-link-btn" onClick={() => actions.onCopyLink?.(clip)}>
+            <LinkGlyph /> {t('card.copyLinkBtn')}
+          </button>
+        ) : null}
+
         {hasActions(actions) ? (
           <div className="clip-actions">
             {actions.onTrim ? (
@@ -273,7 +281,7 @@ function PreviewStatus({clip}: {clip: Clip}) {
 }
 
 const hasActions = (a: ClipActions) =>
-  Boolean(a.onTrim || a.onCopyFile || a.onShare || a.onReveal || a.onDelete);
+  Boolean(a.onTrim || a.onCopyFile || a.onShare || a.onCopyLink || a.onReveal || a.onDelete);
 
 function IconButton({
   label,
