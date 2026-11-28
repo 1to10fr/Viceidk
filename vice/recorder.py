@@ -591,6 +591,10 @@ def _gsr_audio_args(rc, *, split_for_volume: bool = True) -> list[str]:
     split_for_volume=False keeps a single mixed track even when the volume
     sliders are active (session recordings get no save-time mix pass).
     """
+    apps = [str(a).strip() for a in (getattr(rc, "game_audio_apps", None) or []) if str(a).strip()]
+    if getattr(rc, "game_audio_only", False) and apps:
+        # One track mixing just the game's own apps: no calls, music or mic.
+        return ["-a", "|".join(f"app:{a}" for a in apps)]
     tracks = [
         str(t).strip()
         for t in (getattr(rc, "audio_tracks", None) or [])
