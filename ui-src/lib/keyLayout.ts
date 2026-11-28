@@ -1,3 +1,4 @@
+// Key layout shared by the settings picker and the clip viewer.
 /**
  * The keyboard overlay's layout, the same one vice/keys.py draws on screen.
  * Rows of [key id, label, width in key units]; a null id is a gap.
