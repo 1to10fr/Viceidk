@@ -1943,6 +1943,10 @@ class Recorder(ABC):
         if not _gsr_has_any_flag(extra, "-c"):
             cmd += ["-c", _container(rc)]
         cmd += _gsr_codec_args(rc, extra)
+        if not _gsr_has_any_flag(extra, "-q"):
+            # gsr's default is a soft bitrate; "very_high" is the hardware
+            # encoder's own quality target, so no extra lag, sharper clips.
+            cmd += ["-q", "very_high"]
         if not _gsr_has_any_flag(extra, "-a"):
             cmd += _gsr_audio_args(rc, split_for_volume=False)
 

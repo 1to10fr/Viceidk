@@ -321,7 +321,7 @@ class OverlayConfig:
     keys_scale: float = 1.0
     # Also keep the keys pressed during each saved clip beside it, so the
     # viewer can show them afterwards. Only the overlay's keys are stored.
-    keys_in_clips: bool = False
+    keys_in_clips: bool = True
     # Keys left off the panel, by the ids in keys.LAYOUT. A key here is not
     # shown, read or kept with clips (#258).
     keys_hidden: list[str] = field(default_factory=list)

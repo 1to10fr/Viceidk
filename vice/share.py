@@ -1282,8 +1282,12 @@ class ShareServer:
         # WebSocket
         r.add_get("/ws", self._ws_handler)
 
+    async def _public_root(self, request: web.Request) -> web.Response:
+        return web.Response(text="Vice share link is online.")
+
     def _setup_public_routes(self) -> None:
         r = self._public_app.router
+        r.add_get("/", self._public_root)
         r.add_get("/c/{ref}", self._public_embed_page)
         r.add_get("/v/{ref}", self._public_video)
         r.add_get("/t/{ref}", self._public_thumb)
@@ -1554,6 +1558,71 @@ class ShareServer:
             "type": "playlists_changed",
             "playlists": self.playlists.list_playlists(),
         })
+
+    async def bake_clip_keys(self, slug: str) -> None:
+        """Background copy of a clip with the keyboard panel burned in, kept
+        in <output>/.keys so the original stays untouched and the library
+        doesn't list it. Hardware encode at low priority; share links prefer
+        it. Failures just leave the clip as recorded."""
+        path = self._clips.get(slug)
+        intervals = keystore.load_sidecar(slug)
+        if not path or not path.exists() or not intervals:
+            return
+        out = path.parent / ".keys" / f"{path.stem}.mp4"
+        work = EXPORT_WORK_DIR / f"bake-{slug}"
+        try:
+            meta = await probe_media(path)
+            w, h = int(meta.get("width") or 1920), int(meta.get("height") or 1080)
+            from .key_overlay import render_burn_assets
+            assets = await asyncio.to_thread(
+                render_burn_assets, work, "#0099ff", max(0.5, h / 1080),
+                self.cfg.overlay.keys_hidden, self.cfg.overlay.keys_layout)
+        except Exception as exc:
+            log.warning("Not baking keys into %s: %s", path.name, exc)
+            return
+        pw, ph = assets["size"]
+        m = round(32 * h / 1080)
+        px, py = m, h - ph - m
+        cmd = ["nice", "-n", "15", "ffmpeg", "-hide_banner", "-loglevel", "error",
+               "-vaapi_device", _VAAPI_RENDER_NODE, "-i", str(path),
+               "-i", str(assets["panel"])]
+        chain = ["[0:v][1:v]overlay=x=%d:y=%d[v0]" % (px, py)]
+        cur, n = "v0", 2
+        held: dict[str, list] = {}
+        for a, b, key in intervals:
+            if key in assets["keys"]:
+                held.setdefault(key, []).append((a, b))
+        for key in sorted(held):
+            kp, kx, ky = assets["keys"][key]
+            cmd += ["-i", str(kp)]
+            win = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in held[key])
+            chain.append(f"[{cur}][{n}:v]overlay=x={px + kx}:y={py + ky}:"
+                         f"enable='{win}'[v{n}]")
+            cur, n = f"v{n}", n + 1
+        chain.append(f"[{cur}]format=nv12,hwupload[out]")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(f".{out.stem}.part.mp4")
+        cmd += ["-filter_complex", ";".join(chain), "-map", "[out]", "-map", "0:a?",
+                "-c:v", "h264_vaapi", "-qp", "20", "-c:a", "copy", "-y", str(tmp)]
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            _, err = await proc.communicate()
+            if proc.returncode == 0 and tmp.exists():
+                tmp.replace(out)
+            else:
+                log.warning("Baking keys into %s failed: %s", path.name,
+                            err.decode(errors="replace")[-300:])
+        except OSError as exc:
+            log.warning("Baking keys into %s failed: %s", path.name, exc)
+        finally:
+            tmp.unlink(missing_ok=True)
+            shutil.rmtree(work, ignore_errors=True)
+
+    def _with_keys(self, path: Path) -> Path:
+        """The clip with the keyboard burned in when one was made."""
+        baked = path.parent / ".keys" / f"{path.stem}.mp4"
+        return baked if baked.exists() else path
 
     async def refresh_clip(self, slug: str) -> None:
         """Tell the UI a clip's details changed."""
@@ -1858,6 +1927,8 @@ class ShareServer:
         # (clip numbers get reused after deletes, trims rewrite in place), so
         # a cached response may belong to a different video than the slug
         # currently names.
+        if public:
+            path = self._with_keys(path)
         content_type = ("video/x-matroska" if path.suffix.lower() == ".mkv"
                         else "video/mp4")
         return web.FileResponse(
@@ -3256,7 +3327,8 @@ class ShareServer:
         while not self._tunnel_stopping:
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    "cloudflared", "tunnel", "--url", f"http://localhost:{port}",
+                    "cloudflared", "tunnel", "--no-autoupdate", "--protocol", "http2",
+                    "--url", f"http://127.0.0.1:{port}",
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                 )
@@ -3311,11 +3383,21 @@ class ShareServer:
         assert proc and proc.stdout
         diagnostics: list[str] = []
         connected = False
+        pending_url: Optional[str] = None
         async for raw in proc.stdout:
             line = raw.decode(errors="replace").strip()
             # Keep draining stdout after the URL so process exit is still
             # detected.
-            url = _quick_tunnel_url(line) if self._tunnel_url is None else None
+            # The URL is printed before the tunnel can carry traffic, so hold
+            # it until cloudflared reports a registered connection; otherwise
+            # links get shared while they still fail.
+            url = None
+            if self._tunnel_url is None:
+                found = _quick_tunnel_url(line)
+                if found:
+                    pending_url = found
+                if pending_url and "registered tunnel connection" in line.lower():
+                    url = pending_url
             if url:
                 self._tunnel_url = url
                 connected = True
