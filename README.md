@@ -15,6 +15,19 @@
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
+> **This is a fork** of [Vice](https://github.com/splitshotz/Vice), tuned for Roblox on Sober (works with any game).
+> Install it with `git clone -b overlay-mouse-style https://github.com/1to10fr/Viceidk ~/ViceMine && cd ~/ViceMine && ./install.sh`.
+
+### What this fork adds
+
+| | |
+|---|---|
+| **Keyboard and mouse overlay** | Outlined, leaning keys in your own style, with a drawn mouse. Compact, full-keyboard or custom key sets, picked in Settings. |
+| **Overlay inside the clip** | Game-window clips get the overlay burned into the video after you stop playing, so it never costs frames. The untouched recording is kept in `.keys/original`. |
+| **Game-only audio** | Records just the game's own sound, so calls and music stay out of the clip. One switch in Settings → Audio. |
+| **Working share links** | A `Copy link` button on every clip, links that embed as a playing video in Discord, and a notice with the link the moment a clip saves. |
+| **Sober and Roblox** | Detects Sober, shows the Roblox game name as your Discord status, and tags clips with it. |
+
 <table align="center">
   <tr>
     <td align="center" width="50%">
