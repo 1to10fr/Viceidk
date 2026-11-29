@@ -591,7 +591,11 @@ def _gsr_audio_args(rc, *, split_for_volume: bool = True) -> list[str]:
     split_for_volume=False keeps a single mixed track even when the volume
     sliders are active (session recordings get no save-time mix pass).
     """
-    apps = [str(a).strip() for a in (getattr(rc, "game_audio_apps", None) or []) if str(a).strip()]
+    # Sober's sound is named "ALSA plug-in [sober]" by PipeWire. The built-in
+    # names are always added, so an old saved list in the config can't hide them.
+    apps = list(dict.fromkeys(
+        [str(a).strip() for a in (getattr(rc, "game_audio_apps", None) or []) if str(a).strip()]
+        + ["ALSA plug-in [sober]", "sober", "Sober", "Roblox"]))
     if getattr(rc, "game_audio_only", False) and apps:
         # One track mixing just the game's own apps: no calls, music or mic.
         return ["-a", "|".join(f"app:{a}" for a in apps)]
