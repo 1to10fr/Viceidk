@@ -356,6 +356,7 @@ class Overlay:
         self.Gtk, self.Gdk, self.GLib = Gtk, Gdk, GLib
         self.scheme = ramp_for("")
         self.scale = 1.0
+        self.opacity = 1.0
         self.position = "bottom-left"
         self.custom = (EDGE, EDGE)
         self.moving = False
@@ -465,7 +466,8 @@ class Overlay:
             self.area.queue_draw()
         elif kind == "place":
             self.scale = max(0.5, min(float(message.get("scale", 1.0) or 1.0), 3.0))
-            self.win.set_opacity(max(0.2, min(float(message.get("opacity", 1.0) or 1.0), 1.0)))
+            self.opacity = max(0.2, min(float(message.get("opacity", 1.0) or 1.0), 1.0))
+            self.area.queue_draw()
             position = str(message.get("position", "bottom-left"))
             self.position = position if position in PRESETS or position == "custom" else "bottom-left"
             self.custom = (int(message.get("x", EDGE) or 0), int(message.get("y", EDGE) or 0))
@@ -624,8 +626,22 @@ class Overlay:
 
     def _on_draw(self, _widget, cr) -> bool:
         eased = {k: 1 - (1 - v) ** 3 for k, v in self.progress.items() if v > 0}
+        if self.opacity >= 1.0:
+            draw(cr, self.scheme, self.scale, eased, self.moving, self.hidden, self.layout,
+                 self.style, self.view, mouse_shown(self.hidden))
+            return True
+        # Faded by painting the panel into a group at partial alpha; the
+        # window itself stays opaque so no compositor setting can hide it.
+        import cairo
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.push_group()
         draw(cr, self.scheme, self.scale, eased, self.moving, self.hidden, self.layout,
              self.style, self.view, mouse_shown(self.hidden))
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(self.opacity)
         return True
 
 
