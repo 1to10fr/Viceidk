@@ -775,6 +775,8 @@
     "keyOverlayKey": "Overlay key",
     "keyOverlayKeyHelp": "Shows or hides the overlay without opening Vice.",
     "keyOverlayKeyNow": "{key} now shows and hides the overlay",
+    "gameAudioOnly": "Only the game's sound",
+    "gameAudioOnlyHelp": "Clips hold just the game's own audio, so calls and music never get in. Turn off to record all desktop audio.",
     "keyOverlayInClips": "Keep keys with clips",
     "keyOverlayInClipsHelp": "Keep the keys you pressed with each clip, to show in the viewer. Nothing else you type is saved.",
     "errSaveOverlay": "Could not save the overlay setting",

@@ -31,6 +31,7 @@ export interface Draft {
   closeToTray: boolean;
 
   captureAudio: boolean;
+  gameAudioOnly: boolean;
   captureMic: boolean;
   desktopSource: string;
   micSource: string;
@@ -151,6 +152,7 @@ export function draftFromConfig(config: Config): Draft {
     closeToTray: ui.close_to_tray === true,
 
     captureAudio: r.capture_audio !== false,
+    gameAudioOnly: r.game_audio_only !== false,
     captureMic: Boolean(r.capture_microphone),
     desktopSource: str(r.gsr_audio_source, 'default_output'),
     micSource: str(r.microphone_source, 'default_input'),
@@ -264,6 +266,7 @@ export function patchFromDraft(draft: Draft): Record<string, Record<string, unkn
       backend: draft.backend,
       gsr_source: draft.gsrSource,
       capture_audio: draft.captureAudio,
+      game_audio_only: draft.gameAudioOnly,
       gsr_replay_storage: draft.replayStorage,
       capture_microphone: draft.captureMic,
       microphone_source: draft.micSource || 'default_input',

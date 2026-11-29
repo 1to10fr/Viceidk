@@ -607,6 +607,14 @@ export function Settings() {
             />
           </Row>
 
+          <Row label={t('settings.gameAudioOnly')} help={t('settings.gameAudioOnlyHelp')}>
+            <Toggle
+              label={t('settings.gameAudioOnly')}
+              checked={draft.gameAudioOnly}
+              onChange={gameAudioOnly => update({gameAudioOnly})}
+            />
+          </Row>
+
           <Row
             label={t('settings.captureMic')}
             help={t('settings.captureMicHelp')}>
