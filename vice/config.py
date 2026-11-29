@@ -228,6 +228,8 @@ class SharingConfig:
     public_port: Optional[int] = None
     # Expose via a Cloudflare quick tunnel (requires the cloudflared binary).
     cloudflare_tunnel: bool = True
+    # Copy a clip's share link and show it in a desktop notice when it saves.
+    auto_copy_link: bool = True
     # Override the public base URL shown in share links (e.g. if behind reverse proxy).
     base_url: Optional[str] = None
     # Accent color for share-page embeds (Discord sidebar strip etc.).

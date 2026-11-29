@@ -1505,6 +1505,38 @@ class ViceDaemon:
             # show two keyboards.
             pinned = bool(getattr(self.recorder, "window_override", None))
             asyncio.create_task(self._bake_then_warm(path.stem, pinned))
+            if getattr(self.cfg.sharing, "auto_copy_link", True):
+                asyncio.create_task(self._announce_link(path.stem))
+
+    async def _announce_link(self, slug: str) -> None:
+        """Copy the new clip's link and say so in a desktop notice, so it can
+        be pasted straight into Discord. Best effort: any step may be missing."""
+        try:
+            url = self.share.share_url(slug)
+        except Exception:
+            return
+        copied = False
+        for cmd in (["wl-copy"], ["xclip", "-selection", "clipboard"],
+                    ["xsel", "--clipboard", "--input"]):
+            if shutil.which(cmd[0]):
+                try:
+                    proc = await asyncio.create_subprocess_exec(
+                        *cmd, stdin=asyncio.subprocess.PIPE,
+                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                    proc.stdin.write(url.encode())
+                    proc.stdin.close()
+                    copied = True
+                except OSError:
+                    continue
+                break
+        if shutil.which("notify-send"):
+            body = url + ("\nLink copied" if copied else "")
+            try:
+                await asyncio.create_subprocess_exec(
+                    "notify-send", "-a", "Vice", "Clip saved", body,
+                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+            except OSError:
+                pass
 
     async def _bake_then_warm(self, slug: str, bake: bool = True) -> None:
         """Queue the clip's after-work (overlay copy, link-sized copy). It all
