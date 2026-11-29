@@ -1608,8 +1608,15 @@ class ShareServer:
             proc = await asyncio.create_subprocess_exec(
                 *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
             _, err = await proc.communicate()
-            if proc.returncode == 0 and tmp.exists():
-                tmp.replace(out)
+            if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
+                # The clip itself carries the overlay; the untouched
+                # recording is kept aside in .keys/original.
+                keep = out.parent / "original"
+                keep.mkdir(exist_ok=True)
+                shutil.move(str(path), str(keep / path.name))
+                tmp.replace(path)
+                log.info("Keyboard overlay added to %s", path.name)
+                await self.refresh_clip(slug)
             else:
                 log.warning("Baking keys into %s failed: %s", path.name,
                             err.decode(errors="replace")[-300:])
@@ -1875,6 +1882,15 @@ class ShareServer:
         ref = req.match_info["ref"]
         slug, path = self._clip_for_ref(ref, public=public)
         meta = await self._get_meta(slug, path)
+        if public:
+            # Discord decides player vs. plain image from this one fetch, so
+            # the small copy must exist before the page is handed out.
+            try:
+                await asyncio.wait_for(
+                    asyncio.shield(self._prepare_discord_copy(slug, self._with_keys(path))),
+                    timeout=25)
+            except Exception:
+                pass
         # cloudflared terminates TLS and forwards plain HTTP, so req.scheme
         # is "http" even when the visitor came in over https. Discord and
         # other scrapers reject non-https og:video URLs, which breaks
