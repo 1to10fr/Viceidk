@@ -312,12 +312,15 @@ def draw(cr, scheme: dict, scale: float, pressed: dict[str, float], moving: bool
 
 
 def render_burn_assets(out_dir, accent: str, scale: float, hidden: Collection[str] = (),
-                       layout: str = DEFAULT_KEY_LAYOUT) -> dict:
-    """PNGs for burning the panel into an export: the idle panel, and each
-    key held, cut to its own box so ffmpeg can lay it over the panel.
+                       layout: str = DEFAULT_KEY_LAYOUT, style: str = "filled",
+                       view: str = "full", mouse: bool = False) -> dict:
+    """PNGs for burning the panel into a video: the idle panel, and one full
+    panel image per key with that key held, so ffmpeg swaps it in while the
+    key is down. Drawn by the same code as the live overlay (same style,
+    view and mouse), so a clip matches what was on screen.
 
-    Returns {"panel": path, "size": (w, h), "keys": {key: (path, x, y)}}.
-    Drawn by the same code as the live overlay, so an export matches it.
+    Returns {"panel": path, "size": (w, h), "keys": {key: (path, x, y)}}; the
+    key images are panel-sized, so x and y are 0.
     """
     import cairo
     from pathlib import Path
@@ -325,23 +328,21 @@ def render_burn_assets(out_dir, accent: str, scale: float, hidden: Collection[st
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     scheme = ramp_for(accent)
-    width, height = panel_size(scale)
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
-    draw(cairo.Context(surface), scheme, scale, {}, hidden=hidden, layout=layout)
+    width, height = panel_size(scale, view, style, mouse)
+
+    def render(pressed: dict, path) -> None:
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+        draw(cairo.Context(surface), scheme, scale, pressed, hidden=hidden,
+             layout=layout, style=style, view=view, mouse=mouse)
+        surface.write_to_png(str(path))
+
     panel = out / "panel.png"
-    surface.write_to_png(str(panel))
+    render({}, panel)
     keys = {}
-    for key, label, x, y, w, h in key_rects(scale, hidden, layout):
-        x0, y0 = math.floor(x), math.floor(y)
-        cap = cairo.ImageSurface(cairo.FORMAT_ARGB32, math.ceil(x + w) - x0, math.ceil(y + h) - y0)
-        cr = cairo.Context(cap)
-        # The panel shows through the corners a held key gives up.
-        cr.set_source_surface(surface, -x0, -y0)
-        cr.paint()
-        _draw_cap(cr, scheme, scale, label, x - x0, y - y0, w, h, 1.0)
+    for key, *_ in key_rects(scale, hidden, layout, view, mouse):
         path = out / f"key-{key.lower()}.png"
-        cap.write_to_png(str(path))
-        keys[key] = (path, x0, y0)
+        render({key: 1.0}, path)
+        keys[key] = (path, 0, 0)
     return {"panel": panel, "size": (width, height), "keys": keys}
 
 

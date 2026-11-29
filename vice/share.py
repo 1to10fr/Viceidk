@@ -1573,10 +1573,15 @@ class ShareServer:
         try:
             meta = await probe_media(path)
             w, h = int(meta.get("width") or 1920), int(meta.get("height") or 1080)
-            from .key_overlay import render_burn_assets
+            from .key_overlay import mouse_shown, render_burn_assets
+            from .keys import effective_hidden, view_spec
+            ov = self.cfg.overlay
+            view = view_spec(ov.keys_view, ov.keys_custom)
+            hidden = effective_hidden(view, ov.keys_hidden)
             assets = await asyncio.to_thread(
-                render_burn_assets, work, "#0099ff", max(0.5, h / 1080),
-                self.cfg.overlay.keys_hidden, self.cfg.overlay.keys_layout)
+                render_burn_assets, work, self.cfg.sharing.embed_color or "#0099ff",
+                max(0.5, h / 1080 * float(ov.keys_scale)), hidden, ov.keys_layout,
+                ov.keys_style, view, mouse_shown(hidden))
         except Exception as exc:
             log.warning("Not baking keys into %s: %s", path.name, exc)
             return
