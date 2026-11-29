@@ -228,6 +228,8 @@ class ViceDaemon:
         self._discord_task: Optional[asyncio.Task] = None
         self._discord_client_id: Optional[str] = None
         self._discord_current_game: Optional[str] = None
+        self._post_queue: list[tuple[str, bool]] = []
+        self._post_task: Optional[asyncio.Task] = None
         self._discord_started_at: float = 0.0
         self._discord_last_activity: Optional[dict] = None
         self._discord_current_pid = 0
@@ -1505,9 +1507,32 @@ class ViceDaemon:
             asyncio.create_task(self._bake_then_warm(path.stem, pinned))
 
     async def _bake_then_warm(self, slug: str, bake: bool = True) -> None:
-        if bake and self.cfg.overlay.keys_in_clips:
-            await self.share.bake_clip_keys(slug)
-        await self.share.warm_share_copy(slug)
+        """Queue the clip's after-work (overlay copy, link-sized copy). It all
+        runs on the GPU encoder, so it waits until no game is running and the
+        recording never competes with it."""
+        self._post_queue.append((slug, bake))
+        if self._post_task and not self._post_task.done():
+            return
+        self._post_task = asyncio.create_task(self._drain_post_queue())
+
+    def _playing(self) -> bool:
+        return bool(self._discord_current_game
+                    or getattr(self.recorder, "window_override", None))
+
+    async def _drain_post_queue(self) -> None:
+        while self._post_queue:
+            if self._playing():
+                await asyncio.sleep(20)
+                continue
+            slug, bake = self._post_queue.pop(0)
+            if self.share is None:
+                continue
+            try:
+                if bake and self.cfg.overlay.keys_in_clips:
+                    await self.share.bake_clip_keys(slug)
+                await self.share.warm_share_copy(slug)
+            except Exception:
+                log.exception("After-work for %s failed", slug)
 
     def _get_status(self) -> dict:
         return {
