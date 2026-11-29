@@ -1186,6 +1186,18 @@ export function Settings() {
             </div>
           </Row>
 
+          <Row label={t('settings.keyOverlayOpacity')}>
+            <Slider
+              label={t('settings.keyOverlayOpacity')}
+              value={draft.keyOverlayOpacity}
+              min={20}
+              max={100}
+              step={10}
+              onChange={keyOverlayOpacity => update({keyOverlayOpacity})}
+              format={v => `${v}%`}
+            />
+          </Row>
+
           <Row label={t('settings.keyOverlaySize')}>
             <Slider
               label={t('settings.keyOverlaySize')}

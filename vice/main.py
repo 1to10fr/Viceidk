@@ -1450,7 +1450,7 @@ class ViceDaemon:
         else:
             self.key_ring = None
         place = {"position": ov.keys_position, "x": ov.keys_x, "y": ov.keys_y,
-                 "scale": ov.keys_scale}
+                 "scale": ov.keys_scale, "opacity": ov.keys_opacity}
         view = view_spec(ov.keys_view, ov.keys_custom)
         await self.key_overlay.sync(ov.keys, place, self.cfg.sharing.embed_color,
                                     sorted(effective_hidden(view, ov.keys_hidden)),

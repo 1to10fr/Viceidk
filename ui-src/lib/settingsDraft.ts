@@ -58,6 +58,7 @@ export interface Draft {
   keyOverlayPosition: string;
   /** Percent. */
   keyOverlayScale: number;
+  keyOverlayOpacity: number;
   keyOverlayInClips: boolean;
   keyOverlayHidden: string[];
   keyOverlayLayout: string;
@@ -187,6 +188,7 @@ export function draftFromConfig(config: Config): Draft {
     keyOverlay: Boolean(ov.keys),
     keyOverlayPosition: str(ov.keys_position, 'bottom-left'),
     keyOverlayScale: Math.round(num(ov.keys_scale, 1) * 100),
+    keyOverlayOpacity: Math.round(num(ov.keys_opacity, 1) * 100),
     keyOverlayInClips: Boolean(ov.keys_in_clips),
     keyOverlayHidden: Array.isArray(ov.keys_hidden) ? ov.keys_hidden.map(String) : [],
     keyOverlayLayout: normalizeKeyLayout(ov.keys_layout),
@@ -310,6 +312,7 @@ export function patchFromDraft(draft: Draft): Record<string, Record<string, unkn
       keys: draft.keyOverlay,
       keys_position: draft.keyOverlayPosition,
       keys_scale: draft.keyOverlayScale / 100,
+      keys_opacity: draft.keyOverlayOpacity / 100,
       keys_in_clips: draft.keyOverlayInClips,
       keys_hidden: draft.keyOverlayHidden,
       keys_layout: draft.keyOverlayLayout,

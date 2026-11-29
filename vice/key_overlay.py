@@ -465,6 +465,7 @@ class Overlay:
             self.area.queue_draw()
         elif kind == "place":
             self.scale = max(0.5, min(float(message.get("scale", 1.0) or 1.0), 3.0))
+            self.win.set_opacity(max(0.2, min(float(message.get("opacity", 1.0) or 1.0), 1.0)))
             position = str(message.get("position", "bottom-left"))
             self.position = position if position in PRESETS or position == "custom" else "bottom-left"
             self.custom = (int(message.get("x", EDGE) or 0), int(message.get("y", EDGE) or 0))

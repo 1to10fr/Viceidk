@@ -756,6 +756,7 @@
     "overlayCustom": "Where you dragged it",
     "overlayMove": "Move it",
     "overlayDoneMoving": "Done",
+    "keyOverlayOpacity": "Overlay see-through",
     "keyOverlaySize": "Overlay size",
     "keyOverlayLayout": "Keyboard layout",
     "keyOverlayLayoutHelp": "Choose between AZERTY and QWERTY.",

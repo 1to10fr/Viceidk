@@ -326,6 +326,8 @@ class OverlayConfig:
     keys_y: int = 32
     # Size, 1.0 = keys 44 px across.
     keys_scale: float = 1.0
+    # How solid the on-screen overlay is, 0.2 (faint) to 1.0.
+    keys_opacity: float = 1.0
     # Also keep the keys pressed during each saved clip beside it, so the
     # viewer can show them afterwards. Only the overlay's keys are stored.
     keys_in_clips: bool = True
@@ -519,6 +521,10 @@ def normalize_overlay(cfg: "Config") -> None:
             setattr(ov, name, max(0, int(getattr(ov, name))))
         except (TypeError, ValueError):
             setattr(ov, name, 32)
+    try:
+        ov.keys_opacity = max(0.2, min(float(ov.keys_opacity), 1.0))
+    except (TypeError, ValueError):
+        ov.keys_opacity = 1.0
     try:
         ov.keys_scale = max(0.5, min(float(ov.keys_scale), 3.0))
     except (TypeError, ValueError):
