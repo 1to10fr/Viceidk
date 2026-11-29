@@ -1498,10 +1498,14 @@ class ViceDaemon:
             return
         if self.share:
             await self.share.refresh_clip(path.stem)
-            asyncio.create_task(self._bake_then_warm(path.stem))
+            # Only a game-window capture lacks the live overlay; a whole-screen
+            # recording already has it in the picture, so burning it in would
+            # show two keyboards.
+            pinned = bool(getattr(self.recorder, "window_override", None))
+            asyncio.create_task(self._bake_then_warm(path.stem, pinned))
 
-    async def _bake_then_warm(self, slug: str) -> None:
-        if self.cfg.overlay.keys_in_clips:
+    async def _bake_then_warm(self, slug: str, bake: bool = True) -> None:
+        if bake and self.cfg.overlay.keys_in_clips:
             await self.share.bake_clip_keys(slug)
         await self.share.warm_share_copy(slug)
 
